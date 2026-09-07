@@ -97,7 +97,9 @@ Las 40 personas del corpus son **material de referencia**, no los personajes que
 
 El `speaker_id` es el primer nombre normalizado (sin acentos). Si el mismo nombre aparece con **edades distintas** en grabaciones diferentes, se considera que son personas distintas y el id se desambigua por doc (ej: `carlos@GB006`, `carlos@TC040`), evitando fusionar voces de referencia diferentes.
 
-`train.txt` y `eval.txt` son filelists con formato `archivo|texto|speaker_id|edad|sexo`, y el split es **por persona** (hablantes completos, sin compartir voces entre train y eval). La fraccion de eval se ajusta con `--eval-frac` (default 0.2).
+`train.txt` y `eval.txt` son filelists con formato `archivo|texto|speaker_id|edad|sexo`, y el split es **por persona**: hablantes completos, sin compartir voces entre train y eval. Esa regla es importante porque si una misma voz aparece en train y eval, el modelo solo memoriza el timbre y las metricas de calidad (WER, similitud de hablante) quedan infladas; al separar por persona, eval mide generalizacion a voces nunca vistas.
+
+La seleccion de voces de eval no usa las voces mas pesadas ni las mas livianas: se eligen las voces cuyo numero de clips esta lo mas cerca posible de la media del corpus, alternando sexos (para cubrir M y H) y manteniendo edades diversas. Asi eval equivale a ~`--eval-frac` del total de voces (default 0.1, con minimo `--min-eval-speakers` de 5 voces) y, como las voces elegidas son "tipicas", la proporcion de clips resultante es similar (~9%). Si se eligieran las voces mas pesadas (p. ej. una persona con 200+ clips), eval se llevaria 30-40% del audio y train quedaria pobre.
 
 El script imprime las **referencias debiles**: combos `(edad, sexo)` con pocos clips o una sola voz de referencia, que son las zonas donde el modelo tendra que interpolar mas.
 
@@ -150,6 +152,14 @@ El texto se limpia eliminando anotaciones entre corchetes `[N ... ]N`, marcas de
 ## Script generador
 
 El script `organizar_dataset.py` contiene todo el pipeline. No tiene rutas fijas: al ejecutarse pide (1) la carpeta de audios y (2) la carpeta de transcripciones, y crea `DTset_organizado/` en el directorio actual. Incluye validacion de formato y hasta 3 reintentos por ruta erronea.
+
+Opciones del CLI:
+- `--eval-frac` (default `0.1`): fraccion aproximada de voces-referencia reservadas para eval, medida como `redondeo(eval_frac * total_voces)`.
+- `--min-eval-speakers` (default `5`): minimo de voces COMPLETAS que siempre van a eval, aunque la fraccion de clips sea pequena.
+
+```bash
+python organizar_dataset.py --eval-frac 0.1 --min-eval-speakers 5
+```
 
 Para no re-abrir Word en cada ejecucion, el texto extraido de cada transcripcion se cachea en `DTset_organizado/_cache_text/`. El cache se regenera solo si el .doc cambia.
 

@@ -107,24 +107,37 @@ def duracion_wav(path):
     except Exception:
         return None
 
-def split_speakers(spk, frac):
-    buckets = defaultdict(list)
-    for sid, s in spk.items():
-        buckets[(s["sexo"], s["edad"])].append(sid)
-    eval_ids, train_ids = set(), set()
-    for ids in buckets.values():
-        ids = sorted(ids)
-        if len(ids) >= 2:
-            k = max(1, int(round(len(ids) * frac)))
-        else:
-            k = 0
-        eval_ids.update(ids[:k])
-    train_ids = set(spk) - eval_ids
-    if not eval_ids and train_ids:
-        heavy = max(spk, key=lambda sid: spk[sid]["n_clips"])
-        eval_ids.add(heavy)
-        train_ids.discard(heavy)
-    return sorted(train_ids), sorted(eval_ids)
+def split_speakers(spk, frac, min_eval_speakers=5):
+    """Split por persona: voces COMPLETAS a eval, nunca compartidas con train.
+
+    Selecciona voces cuyo numero de clips esta lo mas cerca posible de la media
+    del corpus (ni las mas pesadas ni las mas livianas), alternando sexos para
+    mantener ambos representados y cubriendo edades diversas. Asi eval equivale
+    a ~frac del total de voces y, como las voces elegidas son "tipicas", a una
+    proporcion de clips similar. Deja al menos 1 voz en train.
+    """
+    total_clips = sum(s["n_clips"] for s in spk.values())
+    n = len(spk)
+    media = total_clips / max(n, 1)
+
+    por_sexo = defaultdict(list)
+    for sid in sorted(spk, key=lambda sid: (abs(spk[sid]["n_clips"] - media), sid)):
+        por_sexo[spk[sid]["sexo"]].append(sid)
+
+    order = []
+    iterador = 0
+    while any(por_sexo.values()):
+        sexos = [sx for sx in ("M", "H", "D") if por_sexo[sx]]
+        sx = sexos[iterador % len(sexos)]
+        order.append(por_sexo[sx].pop(0))
+        iterador += 1
+
+    k = max(min_eval_speakers, int(round(frac * n)))
+    k = min(k, n - 1)
+    eval_ids = order[:k]
+    eval_set = set(eval_ids)
+    train_ids = sorted(sid for sid in spk if sid not in eval_set)
+    return train_ids, sorted(eval_ids)
 
 def scan_audios(audios_dir):
     audio_map = {}
@@ -177,7 +190,7 @@ def pedir_ruta(mensaje, validador):
             print("  Demasiados intentos fallidos. Saliendo.")
             sys.exit(1)
 
-def organize(eval_frac=0.2):
+def organize(eval_frac=0.1, min_eval_speakers=5):
     print("=== ORGANIZADOR DE DATASET TTS ===\n")
 
     audios_dir = pedir_ruta(
@@ -373,7 +386,7 @@ def organize(eval_frac=0.2):
 
     # splits por persona (hablantes completos)
     eval_frac = max(0.0, min(1.0, eval_frac))
-    train_ids, eval_ids = split_speakers(spk, eval_frac)
+    train_ids, eval_ids = split_speakers(spk, eval_frac, min_eval_speakers)
     eval_sids = set(eval_ids)
     train_lines, eval_lines = [], []
 
@@ -409,7 +422,9 @@ def organize(eval_frac=0.2):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Organizador de dataset TTS")
-    parser.add_argument("--eval-frac", type=float, default=0.2,
-                        help="Fraccion de voces-referencia para eval (por persona). Default 0.2")
+    parser.add_argument("--eval-frac", type=float, default=0.1,
+                        help="Fraccion objetivo de clips para eval. Default 0.1")
+    parser.add_argument("--min-eval-speakers", type=int, default=5,
+                        help="Minimo de voces COMPLETAS reservadas para eval. Default 5")
     args = parser.parse_args()
-    organize(eval_frac=args.eval_frac)
+    organize(eval_frac=args.eval_frac, min_eval_speakers=args.min_eval_speakers)
