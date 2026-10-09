@@ -1,5 +1,6 @@
-import os, re, shutil, sys, subprocess, csv, unicodedata, wave, argparse, time
+import os, re, shutil, sys, subprocess, csv, unicodedata, wave, argparse, time, json
 from collections import Counter, defaultdict
+from pathlib import Path
 
 import win32com.client
 
@@ -11,6 +12,28 @@ def normalizar_nombre(nombre):
     nombre = unicodedata.normalize("NFD", nombre)
     nombre = "".join(c for c in nombre if unicodedata.category(c) != "Mn")
     return nombre.split()[0].lower()
+
+def normalizar_nombre_completo(nombre):
+    """Normaliza nombre completo para comparacion de infiltrados (sin acentos, lower, sin espacios)."""
+    nombre = unicodedata.normalize("NFD", nombre)
+    nombre = "".join(c for c in nombre if unicodedata.category(c) != "Mn")
+    return nombre.lower().replace(" ", "")
+
+def cargar_infiltrados(out_dir):
+    """Carga lista de infiltrados desde JSON generado por parse_infiltrados_pdf.py"""
+    path = os.path.join(out_dir, "infiltrados.json")
+    if not os.path.isfile(path):
+        return set(), {}
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    infiltrados_set = set()
+    infiltrados_info = {}
+    for inf in data.get("infiltrados", []):
+        nombre_norm = inf.get("nombre_norm", "")
+        if nombre_norm:
+            infiltrados_set.add(nombre_norm)
+            infiltrados_info[nombre_norm] = inf
+    return infiltrados_set, infiltrados_info
 
 def cargar_sexo_cache(transc_dir):
     cache = {}
@@ -59,22 +82,50 @@ def get_doc_text(doc_path, cache_dir, word):
         f.write(text)
     return text
 
-def parse_transcription(text):
+def parse_transcription(text, infiltrados_set=None, infiltrados_info=None):
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     short_name = None
     speakers = {}
+
+    if infiltrados_set is None:
+        infiltrados_set = set()
+    if infiltrados_info is None:
+        infiltrados_info = {}
 
     for line in lines:
         m = re.match(r"@ T\u00edtulo corto:\s*(\S+)", line)
         if m:
             short_name = m.group(1)
-        m = re.match(r"@ Participante:\s*([A-Z\u00c1\u00c9\u00cd\u00d3\u00da\u00d1])\s*=\s*(.+?)\s*=\s*(\d+)\s*(?:=\s*([HMD]))?", line)
+        m = re.match(r"@ Participante:\s*([A-Z\u00c1\u00c9\u00cd\u00d3\u00da\u00d1])\s*=\s*(.+?)\s*=\s*(\S+)\s*(?:=\s*([HMD]))?", line)
         if m:
             code = m.group(1)
-            age = int(m.group(3))
-            name = m.group(2).strip()
+            nombre = m.group(2).strip()
+            valor_edad_str = m.group(3).strip()
             sexo = m.group(4) or "D"
-            speakers[code] = {"edad": age, "nombre": name, "sexo": sexo}
+
+            # Detectar infiltrado: nombre en lista O edad no es entero valido
+            nombre_norm = normalizar_nombre_completo(nombre)
+            es_infiltrado = nombre_norm in infiltrados_set
+            valor_edad_original = m.group(3).strip()
+
+            edad_int = None
+            try:
+                edad_int = int(valor_edad_original)
+            except ValueError:
+                es_infiltrado = True
+
+            if es_infiltrado:
+                edad = None
+            else:
+                edad = edad_int
+
+            speakers[code] = {
+                "edad": edad,
+                "nombre": m.group(2).strip(),
+                "sexo": m.group(4) or "D",
+                "es_infiltrado": es_infiltrado,
+                "valor_edad_original": valor_edad_original
+            }
 
     utt_pattern = re.compile(r"\(\((\d+)\s+(.*?)\s*\)\)\1")
     utterances = []
@@ -110,33 +161,56 @@ def duracion_wav(path):
 def split_speakers(spk, frac, min_eval_speakers=5):
     """Split por persona: voces COMPLETAS a eval, nunca compartidas con train.
 
-    Selecciona voces cuyo numero de clips esta lo mas cerca posible de la media
-    del corpus (ni las mas pesadas ni las mas livianas), alternando sexos para
-    mantener ambos representados y cubriendo edades diversas. Asi eval equivale
-    a ~frac del total de voces y, como las voces elegidas son "tipicas", a una
-    proporcion de clips similar. Deja al menos 1 voz en train.
+    - known_age: split por cercania a media, alternando sexos
+    - unknown_age (infiltrados): split proporcional, alternando sexos
+    Combina ambos manteniendo min_eval_speakers total.
     """
-    total_clips = sum(s["n_clips"] for s in spk.values())
-    n = len(spk)
-    media = total_clips / max(n, 1)
+    # Separar known/unknown age
+    known = {sid: s for sid, s in spk.items() if s.get("edad") is not None}
+    unknown = {sid: s for sid, s in spk.items() if s.get("edad") is None}
 
-    por_sexo = defaultdict(list)
-    for sid in sorted(spk, key=lambda sid: (abs(spk[sid]["n_clips"] - media), sid)):
-        por_sexo[spk[sid]["sexo"]].append(sid)
+    def split_group(group_spk, group_name):
+        if not group_spk:
+            return [], []
+        total_clips = sum(s["n_clips"] for s in group_spk.values())
+        n = len(group_spk)
+        media = total_clips / max(n, 1)
 
-    order = []
-    iterador = 0
-    while any(por_sexo.values()):
-        sexos = [sx for sx in ("M", "H", "D") if por_sexo[sx]]
-        sx = sexos[iterador % len(sexos)]
-        order.append(por_sexo[sx].pop(0))
-        iterador += 1
+        por_sexo = defaultdict(list)
+        for sid in sorted(group_spk, key=lambda sid: (abs(group_spk[sid]["n_clips"] - media), sid)):
+            por_sexo[group_spk[sid]["sexo"]].append(sid)
 
-    k = max(min_eval_speakers, int(round(frac * n)))
-    k = min(k, n - 1)
-    eval_ids = order[:k]
-    eval_set = set(eval_ids)
-    train_ids = sorted(sid for sid in spk if sid not in eval_set)
+        order = []
+        iterador = 0
+        while any(por_sexo.values()):
+            sexos = [sx for sx in ("M", "H", "D") if por_sexo[sx]]
+            sx = sexos[iterador % len(sexos)]
+            order.append(por_sexo[sx].pop(0))
+            iterador += 1
+
+        k = max(1, int(round(frac * n)))
+        k = min(k, max(1, n - 1))
+        eval_ids = order[:k]
+        train_ids = sorted(sid for sid in group_spk if sid not in eval_ids)
+        return train_ids, sorted(eval_ids)
+
+    train_known, eval_known = split_group(known, "known")
+    train_unknown, eval_unknown = split_group(unknown, "unknown")
+
+    train_ids = sorted(train_known + train_unknown)
+    eval_ids = sorted(eval_known + eval_unknown)
+
+    # Garantizar min_eval_speakers total
+    if len(eval_ids) < min_eval_speakers:
+        # Mover de train a eval si hace falta
+        needed = min_eval_speakers - len(eval_ids)
+        candidates = [sid for sid in train_ids if sid not in eval_ids]
+        for sid in candidates[:needed]:
+            train_ids.remove(sid)
+            eval_ids.append(sid)
+        eval_ids.sort()
+        train_ids.sort()
+
     return train_ids, sorted(eval_ids)
 
 def scan_audios(audios_dir):
@@ -208,6 +282,17 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
     out_dir = os.path.join(os.getcwd(), "DTset_organizado")
     os.makedirs(out_dir, exist_ok=True)
 
+    # Generar lista de infiltrados desde PDF (se regenera cada corrida)
+    print("Extrayendo lista de infiltrados del PDF...", flush=True)
+    infiltrados_path = os.path.join(out_dir, "infiltrados.json")
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "scripts"))
+    from parse_infiltrados_pdf import parse_pdf
+    data_inf = parse_pdf(Path("Identificac-gral-grabaciones.pdf"))
+    with open(infiltrados_path, "w", encoding="utf-8") as f:
+        json.dump(data_inf, f, ensure_ascii=False, indent=2)
+    print(f"  {len(data_inf['infiltrados'])} infiltrados extraidos -> {infiltrados_path}", flush=True)
+
     print("Escaneando archivos de audio...", flush=True)
     audio_map = scan_audios(audios_dir)
     print(f"  {len(audio_map)} audios mapeados por (short_name, num)\n", flush=True)
@@ -216,6 +301,20 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
     doc_files = sorted([f for f in os.listdir(transc_dir) if f.endswith(".doc")])
 
     cache_dir = os.path.join(out_dir, "_cache_text")
+
+    # Cargar lista de infiltrados (se regenera cada corrida)
+    infiltrados_path = os.path.join(out_dir, "infiltrados.json")
+    infiltrados_set = set()
+    infiltrados_info = {}
+    if os.path.isfile(infiltrados_path):
+        with open(infiltrados_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        for inf in data.get("infiltrados", []):
+            nombre_norm = inf.get("nombre_norm", "")
+            if nombre_norm:
+                infiltrados_set.add(nombre_norm)
+                infiltrados_info[nombre_norm] = inf
+
     docs_data = []
     total_utterances = 0
 
@@ -241,7 +340,7 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
         if text is None:
             continue
 
-        short_name, speakers, utterances = parse_transcription(text)
+        short_name, speakers, utterances = parse_transcription(text, infiltrados_set, infiltrados_info)
         if not short_name:
             print("sin titulo corto, se omite", flush=True)
             continue
@@ -288,10 +387,31 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
             sexo = info.get("sexo", "D")
             nombre = info["nombre"]
             speaker_id = normalizar_nombre(nombre)
-            ages_por_persona[speaker_id].add(age)
+            if age is not None:
+                ages_por_persona[speaker_id].add(age)
             dur = duracion_wav(audio_path)
 
             age_str = str(age)
+            out_folder = os.path.join(out_dir, age_str)
+            os.makedirs(out_folder, exist_ok=True)
+
+            new_audio_name = f"{short_name}_{utt_num}.wav"
+            shutil.copy2(audio_path, os.path.join(out_folder, new_audio_name))
+
+            txt_path = os.path.join(out_folder, f"{short_name}_{utt_num}.txt")
+            with open(txt_path, "w", encoding="utf-8") as f:
+                f.write(utt_text)
+
+            es_infiltrado = info.get("es_infiltrado", False)
+            valor_edad_original = info.get("valor_edad_original", "")
+            
+            # Para infiltrados: edad=None, carpeta "unknown"
+            if age is None:
+                age_str = "unknown"
+                edad_csv = ""
+            else:
+                age_str = str(age)
+            
             out_folder = os.path.join(out_dir, age_str)
             os.makedirs(out_folder, exist_ok=True)
 
@@ -308,8 +428,10 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
                 "speaker_id": speaker_id,
                 "speaker_code": speaker,
                 "nombre": nombre,
-                "edad": age,
+                "edad": age,  # None para infiltrados
                 "sexo": sexo,
+                "es_infiltrado": es_infiltrado,
+                "valor_edad_original": valor_edad_original,
                 "texto": utt_text,
                 "archivo": f"{age_str}/{new_audio_name}",
                 "duracion": dur if dur is not None else "",
@@ -325,7 +447,8 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
                     r["speaker_id"] = f"{base}@{r['short_name']}"
 
     metadata_fieldnames = ["short_name", "utt_num", "speaker_id", "speaker_code",
-                           "nombre", "edad", "sexo", "texto", "archivo", "duracion"]
+                           "nombre", "edad", "sexo", "es_infiltrado", "valor_edad_original",
+                           "texto", "archivo", "duracion"]
     csv_path = os.path.join(out_dir, "metadata.csv")
     with open(csv_path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=metadata_fieldnames)
@@ -338,13 +461,22 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
     for r in metadata_rows:
         sid = r["speaker_id"]
         s = spk.setdefault(sid, {"nombre": r["nombre"], "edades": [], "sexos": [],
-                                 "n_clips": 0, "duracion_total": 0.0})
+                                 "n_clips": 0, "duracion_total": 0.0,
+                                 "es_infiltrado": False, "valor_edad_original": ""})
         s["n_clips"] += 1
         s["duracion_total"] += float(r["duracion"] or 0)
         s["edades"].append(r["edad"])
         s["sexos"].append(r["sexo"])
+        if r.get("es_infiltrado"):
+            s["es_infiltrado"] = True
+            s["valor_edad_original"] = r.get("valor_edad_original", "")
     for s in spk.values():
-        s["edad"] = Counter(s["edades"]).most_common(1)[0][0]
+        # Para infiltrados, edad = None (most_common devolveria None)
+        edades_validas = [e for e in s["edades"] if e is not None]
+        if edades_validas:
+            s["edad"] = Counter(edades_validas).most_common(1)[0][0]
+        else:
+            s["edad"] = None
         s["sexo"] = Counter(s["sexos"]).most_common(1)[0][0]
         s["duracion_total"] = round(s["duracion_total"], 3)
 
@@ -360,21 +492,25 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
     spk_path = os.path.join(out_dir, "speakers.csv")
     with open(spk_path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=["speaker_id", "nombre", "edad", "sexo",
-                                               "n_clips", "duracion_total"])
+                                               "n_clips", "duracion_total",
+                                               "es_infiltrado", "valor_edad_original"])
         writer.writeheader()
         for sid in sorted(spk):
             s = spk[sid]
             writer.writerow({"speaker_id": sid, "nombre": s["nombre"], "edad": s["edad"],
                              "sexo": s["sexo"], "n_clips": s["n_clips"],
-                             "duracion_total": s["duracion_total"]})
+                             "duracion_total": s["duracion_total"],
+                             "es_infiltrado": s["es_infiltrado"],
+                             "valor_edad_original": s["valor_edad_original"]})
     print(f"  Speakers: {spk_path} ({len(spk)} voces-referencia)", flush=True)
 
-    # combos (edad, sexo) con poca cobertura de referencia
+    # combos (edad, sexo) con poca cobertura de referencia (solo edad conocida)
     por_combo = defaultdict(lambda: {"clips": 0, "personas": set()})
     for sid, s in spk.items():
-        c = por_combo[(s["edad"], s["sexo"])]
-        c["clips"] += s["n_clips"]
-        c["personas"].add(sid)
+        if s.get("edad") is not None:
+            c = por_combo[(s["edad"], s["sexo"])]
+            c["clips"] += s["n_clips"]
+            c["personas"].add(sid)
     print("  Referencias debiles:", flush=True)
     for combo, v in sorted(por_combo.items()):
         if v["clips"] <= 10:
@@ -393,7 +529,8 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
     for r in metadata_rows:
         sid = r["speaker_id"]
         text = r["texto"].replace("|", " ").replace("\n", " ").strip()
-        line = f"{r['archivo']}|{text}|{sid}|{r['edad']}|{r['sexo']}"
+        edad_str = "" if r["edad"] is None else str(r["edad"])
+        line = f"{r['archivo']}|{text}|{sid}|{edad_str}|{r['sexo']}"
         (eval_lines if sid in eval_sids else train_lines).append(line)
 
     def write_filelist(path, lines):
@@ -409,7 +546,7 @@ def organize(eval_frac=0.1, min_eval_speakers=5):
         subprocess.run(["taskkill", "/f", "/im", "WINWORD.EXE"], capture_output=True, timeout=5)
     except: pass
 
-    edades_unicas = sorted(set(r["edad"] for r in metadata_rows))
+    edades_unicas = sorted(set(r["edad"] for r in metadata_rows if r["edad"] is not None))
     por_sexo = {}
     for r in metadata_rows:
         por_sexo[r["sexo"]] = por_sexo.get(r["sexo"], 0) + 1

@@ -8,6 +8,5 @@ debug_*.txt
 *.json
 extraido.txt
 ACTUALIZAR_REPOSITORIO.txt
-generar_informe.py
+
 INFORME_DATASET.docx
-ANALISIS_DATASET.md
