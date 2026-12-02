@@ -96,8 +96,11 @@ cota superior optimista del MDE. Registrar:
 
 | Artefacto | Ruta |
 |---|---|
-| Plan de eval (`prepare`) | `work/eval/eval_plan.json` |
-| Audio sintetizado (baseline) | `work/eval/baseline/wav/` |
-| Métricas por utterance/speaker | `work/eval/baseline/metrics.json` |
-| Metadatos de síntesis (hashes, seed, versión torch) | `work/eval/baseline/synth_meta.json` |
+| Plan de eval (`prepare`) | `work/eval/plan_<split>.json` |
+| Audio sintetizado (baseline) | `work/eval/baseline_<split>/wav/` |
+| Métricas por utterance/speaker | `work/eval/baseline_<split>/metrics.json` |
+| WER floor (audio real) | `work/eval/floor_<split>/floor.json` |
+| Metadatos de síntesis (hashes, seed, versión torch) | `work/eval/baseline_<split>/synth_meta.json` |
 | `pip freeze` | `work/eval/pip_freeze.txt` |
+
+(`<split>` = `dev` o `eval`.)

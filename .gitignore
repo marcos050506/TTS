@@ -6,6 +6,7 @@ DTset_organizado*/
 test_*.txt
 debug_*.txt
 *.json
+!manifests/*.json
 extraido.txt
 ACTUALIZAR_REPOSITORIO.txt
 

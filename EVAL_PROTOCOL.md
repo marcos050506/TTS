@@ -50,7 +50,7 @@ Comparación pareada por speaker entre cada sistema y el baseline zero-shot CV3:
 1. **Δ por speaker:** para cada speaker eval, Δ = sistema − baseline en SIM (media de sus targets) y WER.
 2. **Co-primarios con n=6:**
    a. **Bootstrap por speaker** (10.000 remuestreos de los 6 speakers, IC 95 %) sobre la media de Δ — grueso a propósito: hace visible la incertidumbre real.
-   b. **Test de sign-flip exacto** sobre los 6 Δ pareados: p mínimo de dos colas ≈ **0,016** (1/2⁶); no depende de remuestrear 6 valores.
+   b. **Test de sign-flip exacto** sobre los 6 Δ pareados: p mínimo de dos colas ≈ **0,016** (1/2^6); no depende de remuestrear 6 valores.
    Discrepancia entre ambos = **INCONCLUSO**.
 3. **GO:** IC de ΔSIM excluye 0 hacia arriba **y** IC de ΔWER no excluye 0 hacia arriba (que el WER empeore), en ambas métricas SIM (ECAPA y CAMPPlus) o en la mayoría consistente.
    **NO-GO:** IC de ΔSIM incluye 0, o excluye 0 hacia abajo.

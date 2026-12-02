@@ -45,7 +45,11 @@ def main():
             continue
         src = os.path.abspath(os.path.join(args.model_dir, name))
         dst = os.path.join(args.out, name)
-        if os.path.exists(dst) or os.path.islink(dst):
+        if os.path.islink(dst):
+            if os.path.exists(dst):
+                continue          # enlace valido ya presente
+            os.remove(dst)        # enlace roto: se rehace
+        elif os.path.exists(dst):
             continue
         try:
             os.symlink(src, dst)

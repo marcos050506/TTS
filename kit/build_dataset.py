@@ -55,7 +55,7 @@ INSTRUCT_DEFAULT = "You are a helpful assistant.<|endofprompt|>"
 def read_manifest(path):
     """Lee un manifiesto pipe-delimitado y devuelve lista de dicts."""
     rows = []
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, "r", encoding="utf-8-sig") as f:
         header = f.readline()
         if header.strip() and "audio_path" not in header:
             f.seek(0)  # sin cabecera
@@ -352,6 +352,41 @@ def build_parquet(split_dir, per_parquet=1000):
     utt2emb, spk2emb, utt2tok = maybe_pt("utt2embedding.pt"), maybe_pt("spk2embedding.pt"), maybe_pt("utt2speech_token.pt")
 
     utts = list(utt2wav.keys())
+
+    # D-01/D-02: no abortar el parquet entero por un audio/feature ausente. Se
+    # omite la utterance, se cuenta el motivo y se informa. Las que queden sin
+    # speech_token tambien se omiten: el filtro del pipeline las descartaria y
+    # con token vacio romperian el batch.
+    skipped = {"missing_audio": [], "missing_embedding": [],
+               "missing_speech_token": [], "empty_speech_token": []}
+    kept = []
+    for u in utts:
+        if not os.path.exists(utt2wav[u]):
+            skipped["missing_audio"].append(u)
+            continue
+        if utt2emb is not None and u not in utt2emb:
+            skipped["missing_embedding"].append(u)
+            continue
+        if spk2emb is not None and utt2spk.get(u) not in spk2emb:
+            skipped["missing_embedding"].append(u)
+            continue
+        if utt2tok is not None:
+            tok = utt2tok.get(u)
+            if tok is None:
+                skipped["missing_speech_token"].append(u)
+                continue
+            if len(tok) == 0:
+                skipped["empty_speech_token"].append(u)
+                continue
+        kept.append(u)
+    dropped = {k: len(v) for k, v in skipped.items()}
+    if any(dropped.values()):
+        print("  [parquet] utts omitidas:", dropped, flush=True)
+    utts = kept
+    if not utts:
+        return {"data_list": None, "n_parquet": 0, "has_features": utt2emb is not None,
+                "skipped": dropped}
+
     pq_dir = os.path.join(split_dir, "parquet")
     if os.path.isdir(pq_dir):
         shutil.rmtree(pq_dir)
@@ -383,7 +418,8 @@ def build_parquet(split_dir, per_parquet=1000):
     with open(list_path, "w", encoding="utf-8", newline="\n") as f:
         for p in data_list:
             f.write(p + "\n")
-    return {"data_list": list_path, "n_parquet": len(data_list), "has_features": utt2emb is not None}
+    return {"data_list": list_path, "n_parquet": len(data_list), "has_features": utt2emb is not None,
+            "skipped": dropped}
 
 
 # --------------------------------------------------------------------------

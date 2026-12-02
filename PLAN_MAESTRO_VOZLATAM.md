@@ -69,7 +69,7 @@
 - Sintético solo con los **41 speakers de entrenamiento** (48 train **menos los 7 speakers apartados para dev** — usar referencias de un speaker de dev en generación contaminaría las decisiones de sweep igual que contaminaría eval) y textos externos o de train.
 - Dedup de texto normalizado entre train/sintético y eval: intersección vacía.
 - Los speakers eval solo aparecen en inferencia de evaluación; su audio de referencia debe ser distinto de la utterance objetivo.
-- **Dev split — EJECUTADO (01-dic), 7 speakers / 162 clips:** amalia, adelaida, liliana, sucel, martinez, pedro@Hoy, saldivar (semilla 42, estratificado por sexo, 15–60 clips, sin infiltrados, edad < 100; regla rev.3 en `scripts/regenerar_manifiestos_qc.ps1` y `EVAL_PROTOCOL.md` §1). Los 8 speakers grandes (>60 clips: helena 206, ivon 129, liuba 115, ruben 110, nelson 104, jimena 97, carlos@Coo 88, orlando 73) se quedan en train. Los 6 speakers de eval solo se miden en el gate final. Train operativo: 41 speakers / 32,82 min.
+- **Dev split — EJECUTADO (01-dic), 7 speakers / 162 clips:** amalia, adelaida, liliana, sucel, martinez, pedro@Hoy, saldivar (semilla 42, estratificado por sexo, 15–60 clips, sin infiltrados, edad < 100; regla rev.3 en `scripts/regenerar_manifiestos_qc.ps1` y `EVAL_PROTOCOL.md` §1). Los 8 speakers grandes (>60 clips: helena 206, ivon 129, liuba 115, ruben 110, nelson 104, jimena 97, carlos@Coo 88, orlando 73) se quedan en train. Los 6 speakers de eval solo se miden en el gate final. Train operativo: 41 speakers / 32,87 min.
 
 ---
 
@@ -99,7 +99,7 @@ Generar las 145 utterances eval (o un subconjunto fijo documentado para iteraci�
 Con 145 clips / 6 speakers, una diferencia de SIM 0,72→0,74 puede ser ruido. Por eso la decisión no es "parece que sí":
 
 1. **Comparación pareada por speaker:** para cada speaker eval, Δ = sistema − baseline en SIM y WER.
-2. **Co-primarios con n=6:** (a) **bootstrap por speaker** (10.000 remuestreos, IC 95 %) — grueso a propósito, hace visible la incertidumbre; (b) **test de sign-flip exacto** sobre los 6 Δ pareados: con n=6, el p mínimo de dos colas es ≈ **0,016** (1/2⁶) y no depende de remuestrear 6 valores. El gate usa ambos; discrepancia entre ellos = INCONCLUSO.
+2. **Co-primarios con n=6:** (a) **bootstrap por speaker** (10.000 remuestreos, IC 95 %) — grueso a propósito, hace visible la incertidumbre; (b) **test de sign-flip exacto** sobre los 6 Δ pareados: con n=6, el p mínimo de dos colas es ≈ **0,016** (1/2^6) y no depende de remuestrear 6 valores. El gate usa ambos; discrepancia entre ellos = INCONCLUSO.
 3. **GO** si el IC del ΔSIM excluye 0 hacia arriba **y** el IC del ΔWER no excluye 0 hacia arriba (que el WER empeore). **NO-GO** si el IC de ΔSIM incluye 0 o excluye 0 hacia abajo. **INCONCLUSO** es un resultado válido y se documenta como tal — no se fuerza un go.
 4. **MDE (efecto mínimo detectable):** se calcula en Fase 0 a partir de la varianza entre speakers del baseline. Con n=6 el MDE práctico será grande (orden de ~0,05 de SIM o más). **Coste de ampliar eval, pre-registrado:** cada speaker eval adicional son **~24–30 clips quitados a train**; pasar de 6→10 eval deja train en ~37–38 speakers y ~25 min de los 29 útiles. Ese tradeoff se decide aquí, no a mitad de experimento.
 5. **Métricas de naturalidad:** **DNSMOS primaria** (UTMOS está entrenado en inglés/BVCC y puede sesgar en español); **UTMOS solo comparativo entre sistemas**, nunca como número absoluto.

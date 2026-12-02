@@ -51,7 +51,7 @@ Apache-2.0 (verificado en repositorio y en `gh_grep`). Sin cambios.
 - El modelo TTS de Patriae es **NC-SA**: sin permiso escrito, no sirve como teacher ni baseline comercial del MVP. Como comparador de investigación, sí (con atribución y share-alike).
 - El corpus de audio **no es público** → la pregunta a Patriae ahora es doble: (1) ¿existe/publicarán el corpus y bajo qué licencia?, (2) ¿permitirían términos distintos (no NC) para su uso como teacher?
 - El patrón de la organización (todos sus artefactos públicos en CC-BY-NC-SA-4.0) hace **improbable** una licencia permisiva para el audio; el Plan B no debe depender de Patriae.
-| Corpus propio (Santiago) | Privado, propiedad del proyecto | ✅ interno; política de publicación pendiente de consentimiento de hablantes |
+- **Corpus propio (Santiago):** privado, propiedad del proyecto; uso interno. Política de publicación pendiente de consentimiento de los hablantes.
 
 ## 5. Dataset sintético (Fase 3)
 

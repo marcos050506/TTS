@@ -103,7 +103,7 @@ GPU ni se entrena: aquí se prepara el kit y se audita el código oficial.
 |---|---|
 | Inyección LoRA sobre `model.llm.model.model` (`Qwen2Model`), cadena `embed_tokens` y `merge_and_unload` | **NO VERIFICADO en ejecución** (S1 lo valida; auditado por lectura del código: envolver el `Qwen2ForCausalLM` rompería `llm.py:366/390`) |
 | `make_utt_id`/`clean_text`/`dedupe_rows`/`read_manifest`/`write_refs`/`write_kaldi` | **Verificado**: `python kit/test_build_dataset.py` → 17 tests OK (stdlib, sin GPU) |
-| Filtro de 1 s / 6000 frames | Verificado en código y yaml |
+| Filtro oficial 1 s / 6000 frames; el kit lo baja a 25 (0,25 s) | Verificado en código y yaml |
 | 397 clips < 1 s, 27 clips < 0.25 s en train | Verificado sobre `manifests/train.csv` tras corregir la duración del clip AIFF |
 | `instruct` obligatorio y prefijo `<|endofprompt|>` | Verificado en código |
 | Necesidad del submódulo Matcha-TTS | Verificado (`.gitmodules`, submodule vacío en el clone) |

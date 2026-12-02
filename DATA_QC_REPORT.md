@@ -1,16 +1,16 @@
 # DATA QC REPORT — VozLatam
 
-> **Fecha:** 01-dic-2026. **Fuente única:** `DTset_organizado/metadata.csv` (1.501 clips). **Script:** `scripts/regenerar_manifiestos_qc.ps1` (versionado, RNG semilla 42).
+> **Fecha:** 01-dic-2026. **Fuente única:** `DTset_organizado/metadata.csv` (1.501 filas = 1.500 clips únicos). **Script:** `scripts/regenerar_manifiestos_qc.ps1` (versionado, RNG semilla 42).
 
 ## 1. Resumen
 
 | Métrica | Valor |
 |---|---|
-| Clips totales | 1.501 (41,52 min) / 54 speakers |
-| train | 1.194 clips / 41 speakers / 32,82 min (mediana 1,34 s) |
-| dev | 162 clips / 7 speakers / 4,18 min |
+| Clips totales | 1.501 filas = 1.500 clips únicos (41,52 min) / 54 speakers |
+| train | 1.194 clips / 41 speakers / 32,87 min (mediana 1,34 s) |
+| dev | 162 filas = 161 clips únicos / 7 speakers / 4,17 min |
 | eval | 145 clips / 6 speakers / 4,52 min (mediana 1,48 s) |
-| Audio faltante | **0 / 1.501** |
+| Audio faltante | **0 / 1.500** |
 | Encoding | metadata.csv UTF-8 correcto; los manifiestos viejos tenían mojibake |
 
 ## 2. Manifiestos regenerados (bloqueo resuelto)
@@ -29,7 +29,7 @@
 
 ## 4. Infiltrados — nomenclatura corregida
 
-- `infiltrados.json` lista **12 códigos de hablante a nivel PDF**: son etiquetas por-grabación (letras `b`, `c`, `d`… o valores ambiguos: celia="b", graciela="c", berta="24", maría="108") que el parser no pudo mapear a personas únicas.
+- Los **12 códigos de hablante a nivel PDF** provienen del registro `Identificac-gral-grabaciones.pdf` (no hay `infiltrados.json` versionado: `.gitignore` excluye `*.json`): son etiquetas por-grabación (letras `b`, `c`, `d`… o valores ambiguos: celia="b", graciela="c", berta="24", maría="108") que el parser no pudo mapear a personas únicas.
 - En metadata, la columna `es_infiltrado=True` marca **2 speakers / 14 clips** (berta 13 + fátima 1), que son exactamente los **14 clips sin edad numérica**.
 - ⚠️ **berta es speaker de eval.** Impacto en el gate: nulo (SIM/WER no usan edad). Riesgo residual: identidad incierta (código por-grabación) — verificación pendiente de que sus clips de eval suenan a una sola voz (check de Fase 0, escucha de ~13 clips).
 - fátima (1 clip, train) queda en train por defecto, excluida de dev y sintético por la regla.
@@ -61,7 +61,7 @@ Los valores vienen de la fuente (`valor_edad_original` coincide). **Verificació
 
 ## 8. Inventario de patrones textuales (auditoría TN de S1)
 
-De 1.501 textos (case-sensitive):
+De 1.501 filas (1.500 clips únicos; case-sensitive):
 
 | Patrón | Clips | % | Implicación |
 |---|---|---|---|

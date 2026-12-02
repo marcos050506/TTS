@@ -84,7 +84,7 @@ def cmd_prepare(args: argparse.Namespace) -> None:
 
     # Read manifest: audio_path|speaker_id|text|duracion
     records = []
-    with open(manifest_path, "r", encoding="utf-8") as f:
+    with open(manifest_path, "r", encoding="utf-8-sig") as f:
         header = f.readline()  # skip header
         for line in f:
             line = line.strip()
@@ -295,6 +295,9 @@ def cmd_synthesize(args: argparse.Namespace) -> None:
 
         random.seed(seed + i)
         np.random.seed(seed + i)
+        torch.manual_seed(seed + i)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed + i)
 
         try:
             generator = tts.inference_zero_shot(
