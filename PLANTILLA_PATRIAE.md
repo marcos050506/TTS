@@ -5,24 +5,22 @@
 
 ## Asunto
 
-Consulta de licencia del dataset "Voces Cubanas" (Patriae) — proyecto TTS sin fines de lucro en preparación
+Consulta sobre licencia del corpus de audio cubano (Patriae) y el modelo `patriae-cuban-speech-tts-model`
 
 ## Mensaje
 
-Hola, equipo de Patriea / SomosNLP:
+Hola, equipo de Patriae / SomosNLP:
 
-Estoy construyendo **VozLatam**, un proyecto de síntesis de voz (TTS) para el español de Cuba, con datos propios grabados en Santiago de Cuba y fine-tuning de modelos abiertos. Su dataset **Patriae / "Voces Cubanas"** sería un complemento valioso y citaríamos el trabajo en cualquier resultado.
+Estoy construyendo **VozLatam**, un proyecto de síntesis de voz (TTS) para el español de Cuba, con datos propios grabados en Santiago de Cuba y fine-tuning de modelos abiertos (CosyVoice 3, Apache-2.0). Antes de usar cualquier material suyo, quiero aclarar por escrito lo que no está público:
 
-Escribo para aclarar un punto que necesito por escrito antes de usarlo:
+1. **El modelo `somosnlp-hackathon-2026/patriae-cuban-speech-tts-model` es gated y declara CC-BY-NC-SA-4.0.** ¿Es esa la licencia definitiva de los pesos? ¿Permitirían términos distintos (p. ej. uso comercial o como teacher de un dataset sintético) previa solicitud?
+2. **El modelo referencia el dataset `cuban-voices-dataset`, que no encuentro público.** ¿Existe/publicarán ese corpus de audio? Si existe: ¿bajo qué licencia (audio + transcripciones)? ¿Incluye consentimiento de los hablantes?
+3. Si el corpus es privado: **¿hay algún canal para solicitar acceso/licencia**, o queda fuera del alcance de proyectos externos?
+4. Para el corpus de texto (`patriae-cuban-literature-dataset`, CC-BY-NC-SA-4.0): ¿su uso como **prompts de texto** para generar audio sintético (no redistribuyendo el texto) entra dentro de la licencia, o requiere permiso aparte?
 
-1. **¿Bajo qué licencia se distribuye el dataset "Voces Cubanas"** (audio + transcripciones)? El código del repositorio aparece bajo MIT, pero no encuentro una declaración de licencia para los datos.
-2. **¿Está permitida su redistribución (total o derivados)** — por ejemplo, un dataset de entrenamiento derivado que incluya clips o transcripciones suyas?
-3. **¿Se permite el uso comercial?** El proyecto contempla, a futuro, un servicio con las voces resultantes (nunca redistribuir el corpus original como tal).
-4. Si la licencia depende de los consentimientos de los hablantes, **¿existe un documento de términos de uso** que pueda citar?
+Contexto: uso interno de investigación + eventual servicio comercial de TTS con voces propias; nunca redistribuiría su corpus original. Si todo su material es NC-SA, igual nos sirve saberlo — ajustamos el alcance y no lo usamos comercialmente.
 
-Contexto técnico: uso de datos para fine-tuning de modelos TTS abiertos (CosyVoice 3), con los debidos créditos. Si la licencia de los datos resulta ser no comercial o de solo investigación, igual nos sirve saberlo — ajustaríamos el alcance del proyecto.
-
-Gracias de antemano. Si prefieren, puedo abrir issue en el repo para dejar la respuesta documentada públicamente.
+Gracias de antemano. Si prefieren, abro issue en el repo para dejar la respuesta documentada públicamente.
 
 [Nombre]
 VozLatam

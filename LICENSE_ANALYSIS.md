@@ -36,7 +36,21 @@ Apache-2.0 (verificado en repositorio y en `gh_grep`). Sin cambios.
 | TEDx Spanish SLR67 | CC-BY-NC-ND | ⚠️ solo investigación/no comercial |
 | Common Voice → Mozilla Datasets | Términos MDC | ❓ pendiente: la página renderiza con JS; verificar términos actuales |
 | CALLHOME LDC96S35 / LDC96T17 | Licencia LDC (pago) | ❓ fees pendientes; 8 kHz limita uso TTS |
-| **Patriae (Voces Cubanas)** | Código declarado MIT; **licencia del dataset no aclarada** | ⚠️ **plazo: 5 días hábiles desde la solicitud** (plantilla en `PLANTILLA_PATRIAE.md`); sin respuesta → fuera del MVP |
+| **Patriae** | **Verificado 01-dic-2026 (ver §4b):** el modelo TTS declara **CC-BY-NC-SA-4.0** y es gated; el dataset de audio `cuban-voices-dataset` no es público; la afirmación "Patriae declara MIT" aplicaba a código/otros artefactos, **no** al modelo TTS | ⚠️ NC-SA = **no comercial** para el modelo; licencia del audio sin aclarar → **plazo: 5 días hábiles** (plantilla en `PLANTILLA_PATRIAE.md`); sin respuesta → fuera del MVP |
+
+### 4b. Patriae — artefactos verificados en HF (01-dic-2026)
+
+| Artefacto | Tipo | Licencia declarada | Estado |
+|---|---|---|---|
+| `Patriae/patriae-cuban-dialect-model` | **LLM de texto** (llama 2B; base `gia-uh/cecilia-2b-instruct-v1`; fine-tune sobre literatura cubana) | `cc-by-nc-sa-4.0` | Público. **NO es TTS ni audio** — es el repo que se consultó el 01-dic |
+| `somosnlp-hackathon-2026/patriae-cuban-speech-tts-model` | **Modelo TTS F5-TTS** (`model_last.pt`, `library_name: f5-tts`) | `cc-by-nc-sa-4.0` | **Gated (manual)** — README crudo devuelve 401. Es el artefacto que el plan llamaba "Patriae" |
+| `cuban-voices-dataset` (referenciado por el TTS) | Dataset de audio | Desconocida | **No encontrado públicamente** (búsqueda API vacía) — probablemente privado/gated |
+| `Patriae/patriae-cuban-literature-dataset` + `.../patriae-cuban-cultural-appropriateness-prompts` | Datasets de **texto** | `cc-by-nc-sa-4.0` | Públicos (literatura: gated manual) |
+
+**Consecuencias:**
+- El modelo TTS de Patriae es **NC-SA**: sin permiso escrito, no sirve como teacher ni baseline comercial del MVP. Como comparador de investigación, sí (con atribución y share-alike).
+- El corpus de audio **no es público** → la pregunta a Patriae ahora es doble: (1) ¿existe/publicarán el corpus y bajo qué licencia?, (2) ¿permitirían términos distintos (no NC) para su uso como teacher?
+- El patrón de la organización (todos sus artefactos públicos en CC-BY-NC-SA-4.0) hace **improbable** una licencia permisiva para el audio; el Plan B no debe depender de Patriae.
 | Corpus propio (Santiago) | Privado, propiedad del proyecto | ✅ interno; política de publicación pendiente de consentimiento de hablantes |
 
 ## 5. Dataset sintético (Fase 3)
