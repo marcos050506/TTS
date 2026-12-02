@@ -1,6 +1,7 @@
-# PLAN MAESTRO VOZLATAM — v2.2 (MVP medible, spikes go/no-go)
+# PLAN MAESTRO VOZLATAM — v2.3 (MVP medible, spikes go/no-go)
 
-> **Fecha:** 30-nov-2026. **Sustituye a:** v2.1 (29-nov), v2.0 (28-nov) y v1.0 (`docs/legacy/PLAN_MAESTRO_VOZLATAM_v1.md`).  
+> **Fecha:** 01-dic-2026. **Sustituye a:** v2.2 (30-nov), v2.1 (29-nov), v2.0 (28-nov) y v1.0 (`docs/legacy/PLAN_MAESTRO_VOZLATAM_v1.md`).  
+> **v2.3 (ejecución de Fase 0, 01-dic):** **licencia de pesos CV3 RESUELTA** — la model card declara `license: apache-2.0` (API HF + README verificados 01-dic; antes se creía no declarada); **manifiestos regenerados** desde `metadata.csv` (`manifests/` train 1.194/41 spk, dev 162/7 spk, eval 145/6 spk; 0 audios faltantes); **dev split ejecutado** con regla rev.3 (7 speakers/162 clips, semilla 42); nomenclatura infiltrados corregida (12 códigos a nivel PDF vs 2 speakers/14 clips en metadata); `DTset_organizado/None/` eliminado (28/28 gemelos byte-idénticos, 0 referencias); inventario textual (6,1 % con dígitos, 3,1 % con marcas `< >`); entregables `EVAL_PROTOCOL.md`, `DATA_QC_REPORT.md`, `LICENSE_ANALYSIS.md`, `PLANTILLA_PATRIAE.md`.  
 > **v2.2 añade (tras verificación en código fuente):** normalizador de texto del frontend usa `inflect` en inglés para números no chinos → auditoría TN en S1 y QC de patrones textuales; `add_zero_shot_spk()` verificado → referencias eval deterministas con caché de perfil; **manifiestos train.csv/eval.csv rotos** (rutas absolutas a `D:\Marcos\Prog\TTS\...` inexistente) → regeneración es BLOQUEANTE; hallazgo de datos: **361 clips / 9,76 min / 24,1 % con edades 100–121** (verificar 3–4 contra el PDF); test de sign-flip como co-primario del gate (bootstrap percentil degenera con n=6); WER floor del ASR en Fase 0; SIM dual ECAPA + CAMPPlus; DNSMOS primaria / UTMOS solo comparativa; `instruct2` en español = mini-spike, no baseline asumido; experimento de concatenación de utterances contiguas en S1; `pip freeze` en manifiesto; sintético generado con base CV3 = no-redistribuible por defecto hasta licencia; solicitud Patriae con plazo de 5 días; reclutamiento del panel humano inicia semana 1.
 > **v2.1 añade:** regla de decisión pre-registrada con bootstrap por speaker y MDE (§3.2), dev split obligatorio desde el día 1 (§2.3), presupuesto de GPU-horas por fase (§4), pool de los 4.815 textos sin audio para sintético (Fase 3), varianza por seed en la corrida final (Fase 2), nomenclatura infiltrados 12 hablantes / 14 clips (§2), licencia de pesos CV3 como **BLOQUEANTE** para redistribución (§6) y `SupportsLoRA` verificado en la clase vLLM de CosyVoice (§1).  
 > **Objetivo MVP (2 semanas):** demostrar, con evaluación speaker-disjoint y baseline previo, si un **CosyVoice 3 0.5B + adaptación LoRA del LLM** supera al modelo base en español santiaguero usando recursos gratuitos o <30 USD. La web multi-vertical queda **fuera del camino crítico** (`ARQUITECTURA_WEB_VOZLATAM.md`).
@@ -10,7 +11,7 @@
 1. **Baseline antes de entrenar.** Sin WER/SIM/UTMOS/RTF del base zero-shot no hay forma de probar mejora.
 2. **Nada de HF `Trainer` como receta principal.** Se parte de `cosyvoice/bin/train.py` + `examples/libritts/cosyvoice3/run.sh`; LoRA es un spike, no una integración asumida.
 3. **Hiperparámetros anclados al YAML oficial**, no a cifras de blogs: `llm_input_size=896`, `speech_token_size=6561`, 24 kHz, batch dinámico por frames (`max_frames_in_batch=2000`), `accum_grad=2`, `lr=1e-5` para entrenamiento completo.
-4. **Batch/steps corregidos.** El entrenamiento usa **1.356 clips train**, no 1.501. No se afirma “4k steps = 4–6 épocas”: con batch efectivo 16 serían ~24 épocas/2k steps. Se decide por curva de **dev** (split obligatorio, ver §2.3), no por un número mágico.
+4. **Batch/steps corregidos.** El entrenamiento usa **1.194 clips train** (1.356 menos los 162 de dev), no 1.501. No se afirma “4k steps = 4–6 épocas”: con batch efectivo 16 serían ~24 épocas/2k steps. Se decide por curva de **dev** (split obligatorio, ver §2.3), no por un número mágico.
 5. **Sin promesas de RTF/latencia.** Los números de async_cosyvoice/FlashCosyVoice son de **CosyVoice 2**; los de Triton CosyVoice 3 son de **L20**, no T4. Todo valor VozLatam se medirá.
 6. **Capacidades no verificadas retiradas del núcleo:** “Voice Design nativo”, “Emotion Vector 8D”, “multi-speaker 1-pass”, “STS” y “32k contexto” no se dan por confirmados. La documentación oficial consultada sí confirma zero-shot, cross-lingual, `inference_instruct2` (idioma/dialecto/emoción/velocidad/volumen) y bi-streaming con latencia anunciada de hasta 150 ms.
 7. **Licencias corregidas:** F5-TTS = **código MIT, pesos preentrenados CC-BY-NC** por Emilia. Patriae declara **MIT** en su model card pero parte de `F5TTS_Base (model_1200000.pt)` y no declara licencia del dataset: hay un **conflicto que resolver por escrito**, no una vía comercial limpia asumida.
@@ -24,7 +25,7 @@
 
 | Tema | Confirmado en fuente primaria | Pendiente / no asumir |
 |---|---|---|
-| Modelo | `FunAudioLLM/Fun-CosyVoice3-0.5B-2512`; repo `FunAudioLLM/CosyVoice` | Licencia de **pesos** no visible en model card: **BLOQUEANTE para redistribución** — sin licencia declarada, por defecto es *todos los derechos reservados*. La experimentación interna puede continuar, pero ningún modelo fusionado, LoRA con pesos base o servicio comercial se publica hasta confirmación escrita |
+| Modelo | `FunAudioLLM/Fun-CosyVoice3-0.5B-2512`; repo `FunAudioLLM/CosyVoice` | **Licencia RESUELTA (01-dic-2026): `apache-2.0`** — verificado en la API de HF (`cardData.license`) y en el README crudo, sin términos adicionales sobre los pesos. Redistribución de merged/LoRA/servicio **permitida** con atribución + NOTICE. Evidencia y residuales en `LICENSE_ANALYSIS.md` §1 |
 | Código | Repo con `LICENSE` Apache 2.0 | Apache del código no prueba licencia de todos los checkpoints |
 | Entrenamiento | `examples/libritts/cosyvoice3/run.sh`: prepara datos, entrena por separado `llm`, `flow`, `hifigan`; promedia checkpoints; exporta JIT/ONNX | No hay receta LoRA oficial CosyVoice 3 |
 | YAML CV3 | 24 kHz; LLM 896→896; `speech_token_size=6561`; batch dinámico; `max_frames_in_batch=2000`; `accum_grad=2`; Adam `lr=1e-5`; warmup 2500; `max_epoch=200` | VRAM real en T4 con LoRA y dynamic batch; los valores exactos del YAML se validan **de facto en S1** al clonar el repo (si difieren, se actualiza esta fila) |
@@ -46,13 +47,13 @@
 ### 2.1 Estado medido
 
 - 1.501 clips, 41,52 min; mediana 1,33 s; 88 % <3 s; clips ≥1,5 s = 28,9 min.
-- 54 speakers; **train 1.356 clips / 48 speakers**, **eval 145 clips / 6 speakers**.
-- Infiltrados: **12 códigos de hablante** en `infiltrados.json` (celia, graciela, aimee, berta, alina, fátima, domitila, hugo, eduardo, caridad, maría, jazmín) ≠ **14 clips** sin edad real en `metadata.csv` (13 de `berta` + 1 de `fátima`); `None/` y `unknown/` contienen duplicados físicos y metadata apunta a `unknown/`. Nomenclatura fija en `DATA_QC_REPORT.md`: *12 hablantes-infiltrados, 14 clips afectados*.
+- 54 speakers; split operativo tras regenerar manifiestos: **train 1.194 clips / 41 speakers**, **dev 162 clips / 7 speakers**, **eval 145 clips / 6 speakers** (berta, cecilia, concepcion, idalberto, marlen, sergio). 41,52 min totales; 0 audios faltantes.
+- Infiltrados (corregido 01-dic): `infiltrados.json` lista **12 códigos a nivel PDF** (etiquetas por-grabación `b`, `c`, `d`… o valores ambiguos; celia, graciela, aimee, berta, alina, fátima, domitila, hugo, eduardo, caridad, maría, jazmín). En metadata, `es_infiltrado=True` marca **2 speakers / 14 clips** (berta 13 + fátima 1) = exactamente los clips sin edad numérica. ⚠️ **berta es speaker de eval** — no afecta el gate (edad no entra en SIM/WER), pero su identidad queda a verificar por escucha en Fase 0. Nomenclatura fija en `DATA_QC_REPORT.md`: *12 códigos-infiltrados a nivel PDF, 2 speakers/14 clips afectados en metadata*.
 - 4.815 utterances sin audio: solo texto, no son horas extra de entrenamiento TTS.
 
 ### 2.2 Fase de QC (antes de entrenar)
 
-1. **Regenerar manifiestos — BLOQUEANTE con evidencia:** `train.csv`/`eval.csv` actuales son formato F5 con **rutas absolutas a `D:\Marcos\Prog\TTS\DTset_organizado\...`**, una ubicación que no existe en este repo (verificado: `train.csv` línea 2 apunta a `...\20\Cam_2.wav`), y sin `speaker_id`. Regenerar desde `metadata.csv` como fuente única; nada entrena hasta que los manifiestos apunten a rutas válidas del repo actual.
+1. **Manifiestos — RESUELTO (01-dic):** los `train.csv`/`eval.csv` viejos eran formato F5 con **rutas absolutas a `D:\Marcos\Prog\TTS\DTset_organizado\...`** (inexistente aquí), sin `speaker_id` y con mojibake. Regenerados desde `metadata.csv` con `scripts/regenerar_manifiestos_qc.ps1` → `manifests/train.csv|dev.csv|eval.csv` (pipe, rutas relativas, UTF-8 sin BOM). Verificación: 1.501/1.501 audios existen, eval reconstruido 145/145. `DTset_organizado/None/` eliminado (28/28 gemelos byte-idénticos de `unknown/`, 0 referencias).
 2. Borrar solo `DTset_organizado/None/` tras verificar hashes contra `unknown/`; decidir por política si los 14 clips infiltrados quedan fuera del entrenamiento principal (nomenclatura: 12 hablantes, 14 clips).
 2b. **Inventario de patrones textuales** (dígitos, montos, %, siglas, abreviaturas conversacionales): alimentan la auditoría TN de S1 y deciden si hace falta normalización propia antes de entrenar.
 2c. **Verificar edades extremas contra el PDF:** **361 clips / 9,76 min / 24,1 %** del corpus tiene edades 100–121 (liuba 103a×115, nelson 104a×104, puchunga 106a×39, patricia 111a×33, vilma 110a×23, fonseca 121a…). Los valores vienen de la fuente (`valor_edad_original` coincide), no del parser: verificar 3–4 casos contra el PDF. Importa para la interpolación (edad, sexo) del producto y para estratificar dev.
@@ -64,10 +65,10 @@
 
 ### 2.3 Anti-fuga (obligatorio)
 
-- Sintético solo con los **~40–42 speakers de entrenamiento** (los 48 train **menos los ~6–8 speakers apartados para dev** — usar referencias de un speaker de dev en generación contaminaría las decisiones de sweep igual que contaminaría eval) y textos externos o de train.
+- Sintético solo con los **41 speakers de entrenamiento** (48 train **menos los 7 speakers apartados para dev** — usar referencias de un speaker de dev en generación contaminaría las decisiones de sweep igual que contaminaría eval) y textos externos o de train.
 - Dedup de texto normalizado entre train/sintético y eval: intersección vacía.
 - Los speakers eval solo aparecen en inferencia de evaluación; su audio de referencia debe ser distinto de la utterance objetivo.
-- **Dev split obligatorio desde el día 1:** el plan ya prevé sweeps (LR `{1e-5, 1e-4}`, rank 32/64, target_modules), así que iterar sobre eval está garantizado **por diseño**, no por accidente. Se apartan **~6–8 speakers de train (~150–250 clips)** como `dev` para todas las decisiones de sweep y early stopping; los 6 speakers de eval (145 clips) solo se miden en el gate final. Coste aceptado: ~40–42 speakers de entrenamiento en vez de 48.
+- **Dev split — EJECUTADO (01-dic), 7 speakers / 162 clips:** amalia, adelaida, liliana, sucel, martinez, pedro@Hoy, saldivar (semilla 42, estratificado por sexo, 15–60 clips, sin infiltrados, edad < 100; regla rev.3 en `scripts/regenerar_manifiestos_qc.ps1` y `EVAL_PROTOCOL.md` §1). Los 8 speakers grandes (>60 clips: helena 206, ivon 129, liuba 115, ruben 110, nelson 104, jimena 97, carlos@Coo 88, orlando 73) se quedan en train. Los 6 speakers de eval solo se miden en el gate final. Train operativo: 41 speakers / 32,82 min.
 
 ---
 
@@ -145,11 +146,11 @@ Los antiguos targets (WER≤8 %, SIM≥0,75, MOS≥4,0, RTF≤0,18) quedan como 
 
 **Teacher por orden de preferencia:**
 
-1. **CosyVoice 3 base zero-shot** con referencias de los ~40–42 speakers de entrenamiento (excluye dev y eval; self-distillation con anclaje real), si la licencia de pesos lo permite: evita la cadena F5 CC-BY-NC.
+1. **CosyVoice 3 base zero-shot** con referencias de los 41 speakers de entrenamiento (excluye dev y eval; self-distillation con anclaje real): la licencia Apache-2.0 de los pesos ya está confirmada, evita la cadena F5 CC-BY-NC.
 2. **Patriae** para experimento de investigación, con bloqueo de distribución/comercialización hasta aclarar su conflicto de licencia.
 3. Otro teacher multilingüe con licencia claramente permisiva, si se valida calidad cubana.
 
-**Pipeline:** textos deduplicados → generación con referencias de los ~40–42 speakers de entrenamiento (excluye dev y eval) → filtrado local (WER, SIM, UTMOS, duración, silencios/clipping) → revisión de una muestra humana → dataset versionado.  
+**Pipeline:** textos deduplicados → generación con referencias de los 41 speakers de entrenamiento (excluye dev y eval) → filtrado local (WER, SIM, UTMOS, duración, silencios/clipping) → revisión de una muestra humana → dataset versionado.  
 **Pool de textos:** los **4.815 utterances sin audio** son prompts de generación perfectos y gratis — son transcripciones reales santiagueras, in-domain por definición. Filtrar a los speakers de entrenamiento (excluye dev y eval), dedup normalizado vs eval (§2.3), QC de longitud/idioma/ruido textual, y usarlos como corpus principal de prompts; complementar con textos externos solo si el pool filtrado queda corto.  
 **Umbrales:** se calibran sobre distribuciones reales y una muestra escuchada; WER≤8 %/SIM≥0,85/UTMOS≥4,0 son puntos de partida experimentales, no “estándar probado”.  
 **Mezcla:** real siempre presente con oversampling; comenzar con una fracción pequeña de sintético (p. ej. 25–30 % de batches) y subir solo si dev mejora. Máximo 2 rondas; parar si baja SIM o se homogeniza prosodia.
@@ -199,8 +200,8 @@ El riesgo #1 de un plan de 2 semanas es la **cuota**, no la técnica. Colab free
 
 ## 6. Legal, ética y privacidad
 
-1. **CosyVoice:** código Apache 2.0 confirmado. **La licencia de los pesos no está declarada en la model card y se trata como BLOQUEANTE para redistribución**, no como "pendiente": sin licencia, por defecto es *todos los derechos reservados*. La experimentación interna (descargar, fine-tunear, medir) procede; publicar modelo fusionado, LoRA con pesos base o servicio comercial requiere confirmación escrita. `LICENSE_ANALYSIS.md` debe registrar la fecha de consulta y la respuesta.
-1b. **Contaminación del dataset sintético:** hasta confirmar la licencia de pesos CV3, cualquier sintético generado con el modelo base hace al LoRA resultante **no-redistribuible por defecto** (criterio conservador). El plan ya condiciona el teacher; esta línea condiciona también el **destino del dataset resultante**: usable para experimentos internos, no para publicación, hasta resolver licencia.
+1. **CosyVoice:** código Apache 2.0 confirmado. **Pesos: `apache-2.0` declarado en la model card** (verificado 01-dic-2026 en la API de HF y el README crudo; antes se creía no declarada). Redistribución de modelo fusionado, LoRA y servicio comercial **permitida** con atribución + NOTICE. Evidencia y residuales en `LICENSE_ANALYSIS.md` §1; snapshot de la declaración registrado con fecha.
+1b. **Dataset sintético (actualizado 01-dic):** con los pesos bajo Apache-2.0, el sintético generado con el base CV3 **hereda la cadena Apache-2.0** — sin la restricción conservadora que aplicaba cuando la licencia era desconocida. Se mantienen atribución/NOTICE. La anti-fuga (teacher excluye dev y eval) sigue siendo independiente de la licencia.
 1c. **Patriae operacionalizado:** no es una intención, es una acción con dueño y fecha — plantilla de mensaje pidiendo aclaración de licencia del dataset `Voces Cubanas` + issue en GitHub de SomosNLP/Patriae + **plazo de 5 días hábiles**; sin respuesta a tiempo, Patriae queda **fuera del MVP** y el teacher pasa a la opción 1 o 3 (§4, Fase 3).
 2. **F5-TTS:** código MIT, pesos base CC-BY-NC. Por tanto, “entrenar un teacher propio desde F5TTS_Base” **no** es una ruta comercial limpia automáticamente.
 3. **Patriae:** model card declara MIT pero usa F5TTS_Base y no especifica licencia del dataset. Pedir aclaración escrita a autores; documentar respuesta. No afirmar que el audio sintético “hereda NC-SA” ni lo contrario como hecho jurídico: requiere revisión legal.
