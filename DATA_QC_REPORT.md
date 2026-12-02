@@ -46,7 +46,7 @@
 | carlos@Cono | 12 | 109 | calixta | 3 | 107 |
 | carmela | 2 | 112 | silvia | 2 | 113 |
 
-Los valores vienen de la fuente (`valor_edad_original` coincide). **Verificación contra `Identificac-gral-grabaciones.pdf`: PENDIENTE** (en curso al cierre de este reporte; se anexará resultado). Nótese que maría (código infiltrado del PDF) tiene valor_pdf="108", y carlos/pedro reutilizados tienen edades 109/100 — patrón consistente con valores del PDF que **no son edades biológicas**. Si el PDF confirma que no son edades: excluir la columna edad de estos speakers de la interpolación (edad, sexo) del producto; el audio y el entrenamiento no cambian.
+Los valores vienen de la fuente (`valor_edad_original` coincide). **Verificación contra `Identificac-gral-grabaciones.pdf`: COMPLETADA (01-dic-2026)** — el PDF declara literalmente, en el formato `código-letra = Nombre = edad` (grabaciones TD059–TD096): `L = Liuba = 103`, `N = Nelson = 104`, `P = Puchunga = 106`, `V = Vilma = 110`, `P = Patricia = 111`, `F = Fonseca = 121`. **No hay error de parseo**: los valores son los declarados en el registro. Que 103–121 sean edades biológicas o códigos de otra índole no se puede resolver desde el PDF — se reporta como dato de origen fiel pero implausible; decisión de producto: no usar `edad` de estos speakers en la interpolación hasta confirmación del dueño del corpus. Nótese que maría (código infiltrado del PDF) tiene valor_pdf="108", y carlos/pedro reutilizados tienen edades 109/100 — patrón consistente con valores del PDF que **no son edades biológicas**. Si el PDF confirma que no son edades: excluir la columna edad de estos speakers de la interpolación (edad, sexo) del producto; el audio y el entrenamiento no cambian.
 
 ## 6. Códigos de speaker reutilizados (riesgo de identidad)
 
@@ -75,6 +75,14 @@ Ejemplos con dígitos (para S1): "1 va el esposo de Mirta >3.", "1,", "Fíjate q
 
 ## 9. Decisiones abiertas
 
-1. **Edades 100–121:** esperar verificación del PDF antes de usar la columna edad en el producto.
+1. **Edades 100–121:** verificadas contra el PDF (§5); el problema no es de parseo. No usar la columna `edad` de estos 14 speakers en la interpolación hasta confirmación del dueño del corpus.
 2. **berta en eval:** sin edad y con identidad incierta — mantener (no afecta el gate); escucha de verificación en Fase 0.
-3. **Artifacts `< >`:** política de limpieza a definir antes de entrenar (propuesta: eliminar marcadores `>N`/`<...>` de interrupción y palabras incompletas `so+`; documentar en commit).
+3. **Artifacts `< >`:** **resuelto (02-dic-2026)** — política `strip_angle` en `kit/build_dataset.py`: se eliminan `<` y `>` del texto de entrenamiento (marcas de interrupción del transcriptor, 3,1 % de los clips). No se toca el texto de dev/eval que consume `EVAL_PROTOCOL.md`; solo el corpus de entrenamiento. Justificación: son ruido de transcripción, no contenido.
+
+## 10. Formatos de audio y duraciones (hallazgo del kit de entrenamiento)
+
+- **1 archivo con extensión `.wav` es en realidad AIFF-C**: `73/Deje_18.wav` (speaker `andres`, train), cabecera `FORM/AIFF`, 1 canal, 16 bits, 113.789 frames a 44,1 kHz = **2,58 s**. Su `duracion` venía **vacía** en `metadata.csv` (el sondeo del organizador falló) y por eso `manifests/train.csv` tenía esa fila sin duración.
+- **Corregido**: la fila de `train.csv` ahora declara `2.58` (valor medido en la cabecera AIFF, no estimado). Reproducibilidad: `regenerar_manifiestos_qc.ps1` sigue sin soportar AIFF; `kit/build_dataset.py` **re-mide la duración desde el audio** y normaliza todo a PCM16 24 kHz, de modo que la duración del manifiesto ya no se usa para el filtro.
+- **Resto del corpus**: 1.500/1.501 archivos son RIFF/WAVE canónicos, 44,1 kHz, 16 bits, mono (muestreo de 3 clips + verificación de cabecera de los 1.501).
+- **Clips cortos** (recuento exacto tras deduplicar y medir el AIFF): train 27 < 0,25 s · 114 < 0,50 s · 397 < 1,0 s · **32,87 min**. El yaml oficial (`min_length: 100` = 1 s) descartaría el 33 % del corpus; el config del kit usa `min_length: 25` (0,25 s) y solo pierde los 27 clips más cortos.
+- **1 fila duplicada en `metadata.csv`**: `44/Dat_2.wav` aparece dos veces (textos `OK.` y `Yo sí tengo, pero en mi oficina.`), ambas en **dev**. Dev son por tanto **162 filas = 161 clips únicos** (4,17 min). No se regeneran los manifiestos (cambiaría el split congelado): `kit/build_dataset.py` deduplica por audio conservando la transcripción más larga, y el plan de eval deduplica por `utt`. Sin fuga entre splits (intersección de rutas train∩dev∩eval = 0, verificado).

@@ -1,0 +1,14 @@
+# Dependencias EXTRA del kit (las del repo CosyVoice se instalan con su
+# requirements.txt y no se repiten aqui).
+#
+# Entrenamiento (Fase 2):
+peft>=0.13.0            # LoRA sobre Qwen2ForCausalLM; el train.py oficial no la trae
+huggingface_hub>=0.24   # descarga de FunAudioLLM/Fun-CosyVoice3-0.5B-2512
+pyarrow>=14             # parquet de entrenamiento (el repo pinea 18.1.0)
+soundfile>=0.12         # lectura de wav/AIFF-C y escritura PCM16
+
+# Evaluacion (Fase 0 / gate). Todas opcionales: eval_protocol.py degrada a null
+# si faltan, y lo registra en metrics.json.
+faster-whisper>=1.0     # WER (modelo por fijar en BASELINE_ZEROSHOT.md)
+speechbrain>=1.0        # SIM con ECAPA (spkrec-ecapa-voxceleb)
+speechmos>=0.0.1       # DNSMOS P808 (naturalidad primaria). No incluye UTMOS

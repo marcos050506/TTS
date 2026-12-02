@@ -9,9 +9,18 @@ Fuente única: `DTset_organizado/metadata.csv`. Manifiestos regenerados por `scr
 
 | Split | Clips | Speakers | Min | Archivo |
 |---|---|---|---|---|
-| train | 1.194 | 41 | 32,82 | `manifests/train.csv` |
-| dev | 162 | 7 | 4,18 | `manifests/dev.csv` + `dev_speakers.txt` |
+| train | 1.194 | 41 | 32,87 | `manifests/train.csv` |
+| dev | 161 (162 filas) | 7 | 4,17 | `manifests/dev.csv` + `dev_speakers.txt` |
 | eval | 145 | 6 | 4,52 | `manifests/eval.csv` |
+
+> **Revisión 4 — 02-dic-2026 (antes de cualquier medición):** la tabla anterior
+> decía train 32,82 min y dev 162 clips. Al construir el kit de entrenamiento se
+> descubrió que `73/Deje_18.wav` es AIFF-C y su duración venía vacía en
+> `metadata.csv` (train pasa a 32,87 min), y que `metadata.csv` tiene una fila
+> duplicada de `44/Dat_2.wav`, ambas filas en dev (dev son 161 clips únicos).
+> **La membresía de los splits no cambia**; solo se corrigen recuentos. Los
+> consumidores (`kit/build_dataset.py`, `kit/eval_protocol.py`) deduplican por
+> audio. Detalle en `DATA_QC_REPORT.md` §10.
 
 - **Eval speakers (congelados):** berta, cecilia, concepcion, idalberto, marlen, sergio. Se miden **solo** en el gate final — nunca en sweeps ni early stopping.
 - **Dev speakers:** amalia, adelaida, liliana, sucel, martinez, pedro@Hoy, saldivar. Todas las decisiones de sweep (LR, rank, target_modules), checkpoints y early stopping se toman **solo** sobre dev.

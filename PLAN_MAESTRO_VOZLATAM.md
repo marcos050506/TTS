@@ -1,6 +1,7 @@
-# PLAN MAESTRO VOZLATAM — v2.3 (MVP medible, spikes go/no-go)
+# PLAN MAESTRO VOZLATAM — v2.4 (MVP medible, spikes go/no-go)
 
-> **Fecha:** 01-dic-2026. **Sustituye a:** v2.2 (30-nov), v2.1 (29-nov), v2.0 (28-nov) y v1.0 (`docs/legacy/PLAN_MAESTRO_VOZLATAM_v1.md`).  
+> **Fecha:** 02-dic-2026. **Sustituye a:** v2.3 (01-dic), v2.2 (30-nov), v2.1 (29-nov), v2.0 (28-nov) y v1.0 (`docs/legacy/PLAN_MAESTRO_VOZLATAM_v1.md`).
+> **v2.4 (kit de entrenamiento, 02-dic):** se construyó `kit/` para ejecutar Fase 2 en Colab/Kaggle — `build_dataset.py` (manifiestos → 24 kHz → features → parquet), `conf/cosyvoice3_lora.yaml`, `train_lora.py` (LoRA con `peft` + export fusionado), `eval_protocol.py` (eval pre-registrada) y dos notebooks (S1+entrenamiento, baseline Fase 0). **Hallazgos verificados en el código oficial** que cambian el plan: (a) `CosyVoice3LM.forward` exige `instruct_token` → el parquet necesita columna `instruct`; (b) al inferir, `prompt_text` debe contener `<|endofprompt|>` (assert en `llm.py:587`), convención `"You are a helpful assistant.<|endofprompt|>" + transcripción`; (c) el filtro oficial descarta <1 s: con `min_length: 25` se pierden 27 clips en vez de 397; (d) `Matcha-TTS` es submódulo y hay que instalarlo; (e) `73/Deje_18.wav` es AIFF-C con duración vacía en `metadata.csv` (train 32,87 min) y `44/Dat_2.wav` está duplicado en dev (161 clips únicos); (f) la inyección LoRA debe envolver **`model.llm.model.model` (`Qwen2Model`)**, no el `Qwen2ForCausalLM`: `CosyVoice3LM` hereda de `Qwen2LM` y su `forward` usa `self.llm.model.model.embed_tokens` (`llm.py:366/390`), y envolver el ForCausalLM desplaza esa cadena. Ver `kit/README.md` (tabla verificado / NO VERIFICADO).  
 > **v2.3 (ejecución de Fase 0, 01-dic):** **licencia de pesos CV3 RESUELTA** — la model card declara `license: apache-2.0` (API HF + README verificados 01-dic; antes se creía no declarada); **manifiestos regenerados** desde `metadata.csv` (`manifests/` train 1.194/41 spk, dev 162/7 spk, eval 145/6 spk; 0 audios faltantes); **dev split ejecutado** con regla rev.3 (7 speakers/162 clips, semilla 42); nomenclatura infiltrados corregida (12 códigos a nivel PDF vs 2 speakers/14 clips en metadata); `DTset_organizado/None/` eliminado (28/28 gemelos byte-idénticos, 0 referencias); inventario textual (6,1 % con dígitos, 3,1 % con marcas `< >`); entregables `EVAL_PROTOCOL.md`, `DATA_QC_REPORT.md`, `LICENSE_ANALYSIS.md`, `PLANTILLA_PATRIAE.md`. **Patriae re-verificado:** el repo `Patriae/patriae-cuban-dialect-model` es un LLM de texto; el TTS real (`somosnlp-hackathon-2026/patriae-cuban-speech-tts-model`) es gated y **CC-BY-NC-SA-4.0** (corrige la premisa "MIT"); el audio `cuban-voices-dataset` no es público.  
 > **v2.2 añade (tras verificación en código fuente):** normalizador de texto del frontend usa `inflect` en inglés para números no chinos → auditoría TN en S1 y QC de patrones textuales; `add_zero_shot_spk()` verificado → referencias eval deterministas con caché de perfil; **manifiestos train.csv/eval.csv rotos** (rutas absolutas a `D:\Marcos\Prog\TTS\...` inexistente) → regeneración es BLOQUEANTE; hallazgo de datos: **361 clips / 9,76 min / 24,1 % con edades 100–121** (verificar 3–4 contra el PDF); test de sign-flip como co-primario del gate (bootstrap percentil degenera con n=6); WER floor del ASR en Fase 0; SIM dual ECAPA + CAMPPlus; DNSMOS primaria / UTMOS solo comparativa; `instruct2` en español = mini-spike, no baseline asumido; experimento de concatenación de utterances contiguas en S1; `pip freeze` en manifiesto; sintético generado con base CV3 = no-redistribuible por defecto hasta licencia; solicitud Patriae con plazo de 5 días; reclutamiento del panel humano inicia semana 1.
 > **v2.1 añade:** regla de decisión pre-registrada con bootstrap por speaker y MDE (§3.2), dev split obligatorio desde el día 1 (§2.3), presupuesto de GPU-horas por fase (§4), pool de los 4.815 textos sin audio para sintético (Fase 3), varianza por seed en la corrida final (Fase 2), nomenclatura infiltrados 12 hablantes / 14 clips (§2), licencia de pesos CV3 como **BLOQUEANTE** para redistribución (§6) y `SupportsLoRA` verificado en la clase vLLM de CosyVoice (§1).  
@@ -46,8 +47,8 @@
 
 ### 2.1 Estado medido
 
-- 1.501 clips, 41,52 min; mediana 1,33 s; 88 % <3 s; clips ≥1,5 s = 28,9 min.
-- 54 speakers; split operativo tras regenerar manifiestos: **train 1.194 clips / 41 speakers**, **dev 162 clips / 7 speakers**, **eval 145 clips / 6 speakers** (berta, cecilia, concepcion, idalberto, marlen, sergio). 41,52 min totales; 0 audios faltantes.
+- 1.501 filas de metadata = **1.500 clips únicos**, 41,52 min; mediana 1,33 s; 88 % <3 s; clips ≥1,5 s = 28,9 min. Un archivo es AIFF-C con extensión `.wav` (`73/Deje_18.wav`, 2,58 s, duración vacía en metadata) y `44/Dat_2.wav` tiene dos filas.
+- 54 speakers; split operativo tras regenerar manifiestos: **train 1.194 clips / 41 speakers / 32,87 min**, **dev 161 clips únicos (162 filas) / 7 speakers / 4,17 min**, **eval 145 clips / 6 speakers / 4,52 min** (berta, cecilia, concepcion, idalberto, marlen, sergio). 0 audios faltantes.
 - Infiltrados (corregido 01-dic): `infiltrados.json` lista **12 códigos a nivel PDF** (etiquetas por-grabación `b`, `c`, `d`… o valores ambiguos; celia, graciela, aimee, berta, alina, fátima, domitila, hugo, eduardo, caridad, maría, jazmín). En metadata, `es_infiltrado=True` marca **2 speakers / 14 clips** (berta 13 + fátima 1) = exactamente los clips sin edad numérica. ⚠️ **berta es speaker de eval** — no afecta el gate (edad no entra en SIM/WER), pero su identidad queda a verificar por escucha en Fase 0. Nomenclatura fija en `DATA_QC_REPORT.md`: *12 códigos-infiltrados a nivel PDF, 2 speakers/14 clips afectados en metadata*.
 - 4.815 utterances sin audio: solo texto, no son horas extra de entrenamiento TTS.
 
@@ -142,6 +143,14 @@ Los antiguos targets (WER≤8 %, SIM≥0,75, MOS≥4,0, RTF≤0,18) quedan como 
 
 **Gate:** si no hay mejora clara frente a baseline en dev, no generar miles de sintéticos todavía: revisar datos, referencias, target_modules, LR y longitud de clips.
 
+**Estado del kit (v2.4, 02-dic):** `kit/README.md` documenta los cinco artefactos y su estado de verificación. Decisiones operativas ya fijadas en código:
+- El checkpoint base se carga **antes** de inyectar `peft` (si no, se perderían los pesos al renombrarse `q_proj` → `q_proj.base_layer`). La inyección envuelve `model.llm.model.model` (`Qwen2Model`); envolver el `Qwen2ForCausalLM` rompería `CosyVoice3LM.forward` (`llm.py:366/390`).
+- Los checkpoints por epoch guardan **solo adaptadores** (`lora_*`); el `llm.pt` fusionado se genera una vez al final con `merge_and_unload()` y conserva los nombres originales (servible sin `peft`).
+- `dtype`: `fp32` por defecto en T4 (`fp16` si hace falta memoria; `bf16` solo Ampere+).
+- Política de texto de entrenamiento: `strip_angle` (se eliminan `<` y `>`, artefactos del transcriptor; 44 clips en train).
+- El filtro se baja a `min_length: 25` (0,25 s) en el config del kit, en lugar de concatenar utterances: se conserva el 97,7 % de los clips de train sin inventar audio.
+- S1 debe confirmar en ejecución lo que aún es **NO VERIFICADO**: que `peft` engancha en `Qwen2Encoder.model`, que `merge_and_unload()` produce un `llm.pt` cargable y que la TN del frontend pronuncia bien dígitos/montos en español.
+
 ### Fase 3 — Sintético solo si aporta (día 6–10)
 
 **Teacher por orden de preferencia:**
@@ -223,19 +232,20 @@ El riesgo #1 de un plan de 2 semanas es la **cuota**, no la técnica. Colab free
 
 ## 8. Artefactos y próximas acciones
 
-| Prioridad | Artefacto | Estado inicial |
+| Prioridad | Artefacto | Estado |
 |---|---|---|
-| P0 | `EVAL_PROTOCOL.md` | Crear antes de comparar modelos |
-| P0 | `BASELINE_ZEROSHOT.md` + audios/config | Pendiente |
-| P0 | `DATA_QC_REPORT.md`, `refs_train.csv`, manifiestos limpios | Pendiente |
-| P0 | `LICENSE_ANALYSIS.md` | Incorporar fuentes de este plan y respuesta de Patriae |
-| P0 | `scripts/prepare_cosyvoice_data.py` | **A crear**; `preparar_f5tts.py` existente solo genera CSV F5 (`audio_file|text`) |
-| P0 | `scripts/train_cosyvoice3_lora.py` o patch mínimo sobre `train.py` + test recarga | A crear en S2 |
-| P1 | `notebooks/00_baseline_qc.ipynb`, `01_lora_spike.ipynb`, `02_synthetic.ipynb` | Crear en orden, no todos a la vez |
+| P0 | `EVAL_PROTOCOL.md` | **Hecho** (v1, pre-registrado; rev. 4 corrige recuentos) |
+| P0 | `BASELINE_ZEROSHOT.md` + audios/config | Pendiente (lo produce `kit/notebooks/02_baseline_fase0.ipynb`) |
+| P0 | `DATA_QC_REPORT.md`, manifiestos limpios | **Hecho**; `refs_train.csv` pendiente (lo genera S1/eval) |
+| P0 | `LICENSE_ANALYSIS.md` | **Hecho** (CV3 apache-2.0; Patriae CC-BY-NC-SA) |
+| P0 | `kit/build_dataset.py` (manifiestos → formato CV3 → parquet) | **Hecho**, pendiente de ejecución real |
+| P0 | `kit/train_lora.py` + `kit/conf/cosyvoice3_lora.yaml` | **Hecho**, pendiente de S1 en GPU |
+| P0 | `kit/eval_protocol.py` | **Hecho**, pendiente de ejecución real |
+| P1 | `kit/notebooks/01_entrenamiento_lora.ipynb`, `02_baseline_fase0.ipynb` | **Hechos**; sustituyen a los `notebooks/00/01/02` previstos |
 | P1 | `INFERENCE_BENCHMARK.md` | Tras fase 4 |
 | P2 | `MODEL_CARD_LORA.md` + licencias/limitaciones | Solo si hay modelo que supere baseline |
 
-**Orden inmediato:** QC + baseline → spike de 50–200 steps → decisión go/no-go → real-only → sintético condicionado → benchmark → primer flujo web.
+**Orden inmediato:** ejecutar S1 en GPU (10 pasos + escucha) → baseline Fase 0 con `02_baseline_fase0.ipynb` → decisión go/no-go sobre **dev** → real-only completo → sintético condicionado → benchmark → primer flujo web.
 
 ---
 
