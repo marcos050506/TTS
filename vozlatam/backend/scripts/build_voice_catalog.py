@@ -20,8 +20,8 @@ from typing import Dict, List, Optional, Tuple
 
 # Rutas base
 ROOT = Path(__file__).resolve().parent.parent.parent.parent  # repo root
-MANIFESTS_DIR = ROOT / "manifests"
-DATASET_DIR = ROOT / "DTset_organizado"
+MANIFESTS_DIR = ROOT / "data" / "manifests"
+DATASET_DIR = ROOT / "data" / "raw" / "DTset_organizado"
 OUTPUT_DIR = ROOT / "vozlatam" / "backend" / "data"
 REFS_DIR = OUTPUT_DIR / "refs"
 VOICES_FILE = OUTPUT_DIR / "voices.json"

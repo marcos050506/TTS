@@ -43,7 +43,7 @@ Variables principales:
 vozlatam\backend\.venv\Scripts\python.exe vozlatam\backend\scripts\build_voice_catalog.py
 ```
 
-Esto lee `manifests/{train,dev,eval}.csv` y `DTset_organizado/`, y genera:
+Esto lee `data/manifests/{train,dev,eval}.csv` y `data/raw/DTset_organizado/`, y genera:
 - `vozlatam/backend/data/voices.json` — catálogo de voces
 - `vozlatam/backend/data/refs/{voice_id}.wav` — audios de referencia
 
@@ -150,7 +150,7 @@ Cliente HTTP para servidor de inferencia remoto (Colab/Kaggle + ngrok):
 ## Catálogo de voces
 
 El script `build_voice_catalog.py`:
-1. Lee manifests pipe-delimitados: `audio_path|speaker_id|text|duracion`
+1. Lee manifests pipe-delimitados: `audio_path|speaker_id|text|duracion` (en `data/manifests/`)
 2. Agrupa por `speaker_id` across splits (train → dev → eval)
 3. Selecciona 1 referencia por speaker:
    - Prioridad: clip 3–10s con texto no vacío en `train`

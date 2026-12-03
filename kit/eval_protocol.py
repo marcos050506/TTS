@@ -1168,8 +1168,8 @@ def main():
 
     p = sub.add_parser("prepare", help="Prepare evaluation plan")
     p.add_argument("--split", choices=["dev", "eval"], required=True)
-    p.add_argument("--data-root", required=True)
-    p.add_argument("--manifests", required=True)
+    p.add_argument("--data-root", default="data/raw/DTset_organizado")
+    p.add_argument("--manifests", default="data/manifests")
     p.add_argument("--out", required=True)
 
     s = sub.add_parser("synthesize", help="Synthesize with CosyVoice3")

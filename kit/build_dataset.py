@@ -427,8 +427,8 @@ def build_parquet(split_dir, per_parquet=1000):
 # --------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(description="manifests VozLatam -> formato de entrenamiento CosyVoice3")
-    ap.add_argument("--manifests", default="manifests", help="dir con train.csv/dev.csv")
-    ap.add_argument("--data-root", default="DTset_organizado", help="raiz de los audios originales")
+    ap.add_argument("--manifests", default="data/manifests", help="dir con train.csv/dev.csv")
+    ap.add_argument("--data-root", default="data/raw/DTset_organizado", help="raiz de los audios originales")
     ap.add_argument("--out", required=True, help="dir de salida (p.ej. /content/work/data)")
     ap.add_argument("--splits", default="train,dev")
     ap.add_argument("--target-sr", type=int, default=24000)
