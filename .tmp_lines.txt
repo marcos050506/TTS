@@ -1,0 +1,6 @@
+13: '| `build_dataset.py` | `manifests/{train,dev}.csv` → audio 24 kHz mono → `wav.scp/text/utt2spk/spk2utt/instruct` → (opcional) features precalculadas → parquet + `data.list` |\n'
+15: '| `train_lora.py` | fork de `cosyvoice/bin/train.py` con inyección LoRA (peft), checkpoints de adaptadores y export fusionado |\n'
+16: '| `eval_protocol.py` | eval pre-registrada de `EVAL_PROTOCOL.md`: perfiles cacheados, SIM/WER/DNSMOS, bootstrap + sign-flip y regla GO/NO-GO/INCONCLUSO |\n'
+18: '| `test_build_dataset.py` | pruebas stdlib (sin torch) de `make_utt_id`, `clean_text`, `dedupe_rows`, `read_manifest`, `write_refs`, `write_kaldi` |\n'
+104: '| `make_utt_id`/`clean_text`/`dedupe_rows`/`read_manifest`/`write_refs`/`write_kaldi` | **Verificado**: `python kit/test_build_dataset.py` → 17 tests OK (stdlib, sin GPU) |\n'
+109: '| `eval_protocol.py prepare` reproduce el split congelado | **Verificado**: dev 154 targets / 7 refs / 1 duplicado; eval 139 / 6 / 0; los 293 audios de target y 13 de referencia existen |\n'
