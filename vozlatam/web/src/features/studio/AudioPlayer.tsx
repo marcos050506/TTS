@@ -1,53 +1,77 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import WaveSurfer from 'wavesurfer.js';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
-import { Play, Pause, Volume2, VolumeX, Download, SkipBack, SkipForward } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  AudioLines,
+  Download,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 
 interface AudioPlayerProps {
   audioUrl: string | null;
-  jobId: string | null;
-  onDownload?: () => void;
+  onDownload?: () => void | Promise<void>;
+  pending?: boolean;
 }
 
-export function AudioPlayer({ audioUrl, jobId, onDownload }: AudioPlayerProps) {
+// Ámbar de marca: legible en claro y oscuro.
+const WAVE_COLOR = 'rgba(240, 166, 58, 0.32)';
+const PROGRESS_COLOR = 'rgba(224, 138, 34, 0.95)';
+const CURSOR_COLOR = 'rgba(240, 166, 58, 0.9)';
+
+function formatTime(time: number) {
+  if (!Number.isFinite(time) || time < 0) time = 0;
+  const mins = Math.floor(time / 60);
+  const secs = Math.floor(time % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+export function AudioPlayer({ audioUrl, onDownload, pending = false }: AudioPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
+  const [muted, setMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [waveformReady, setWaveformReady] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
-  // Initialize WaveSurfer
   useEffect(() => {
-    if (!containerRef.current || !audioUrl) return;
-
-    // Destroy existing instance
-    if (wavesurferRef.current) {
-      wavesurferRef.current.destroy();
+    if (!audioUrl) {
+      wavesurferRef.current?.destroy();
       wavesurferRef.current = null;
+      return;
     }
+    if (!containerRef.current) return;
 
     setWaveformReady(false);
     setError(null);
+    setIsPlaying(false);
+    setCurrentTime(0);
 
     const wavesurfer = WaveSurfer.create({
       container: containerRef.current,
-      waveColor: 'rgb(99 102 241)', // indigo-500
-      progressColor: 'rgb(79 70 229)', // indigo-600
-      cursorColor: 'rgb(165 180 252)', // indigo-300
+      waveColor: WAVE_COLOR,
+      progressColor: PROGRESS_COLOR,
+      cursorColor: CURSOR_COLOR,
+      cursorWidth: 2,
       barWidth: 2,
-      barGap: 1,
+      barGap: 2,
       barRadius: 2,
-      height: 80,
+      height: 84,
       normalize: true,
       url: audioUrl,
       backend: 'WebAudio',
-      mediaControls: false,
       interact: true,
       hideScrollbar: true,
       autoCenter: true,
@@ -59,20 +83,15 @@ export function AudioPlayer({ audioUrl, jobId, onDownload }: AudioPlayerProps) {
       setDuration(wavesurfer.getDuration());
       setWaveformReady(true);
     });
-
     wavesurfer.on('play', () => setIsPlaying(true));
     wavesurfer.on('pause', () => setIsPlaying(false));
+    wavesurfer.on('timeupdate', (time) => setCurrentTime(time));
+    wavesurfer.on('seeking', (time) => setCurrentTime(time));
     wavesurfer.on('finish', () => {
       setIsPlaying(false);
       setCurrentTime(0);
     });
-    wavesurfer.on('audioprocess', () => {
-      setCurrentTime(wavesurfer.getCurrentTime());
-    });
-    wavesurfer.on('error', (err) => {
-      console.error('WaveSurfer error:', err);
-      setError('Error al cargar el audio');
-    });
+    wavesurfer.on('error', () => setError('No se pudo cargar el audio.'));
 
     return () => {
       wavesurfer.destroy();
@@ -80,153 +99,173 @@ export function AudioPlayer({ audioUrl, jobId, onDownload }: AudioPlayerProps) {
     };
   }, [audioUrl]);
 
-  const togglePlay = useCallback(() => {
-    if (wavesurferRef.current) {
-      wavesurferRef.current.playPause();
-    }
-  }, []);
-
+  const togglePlay = useCallback(() => wavesurferRef.current?.playPause(), []);
   const toggleMute = useCallback(() => {
-    if (wavesurferRef.current) {
-      wavesurferRef.current.setMuted(!wavesurferRef.current.getMuted());
-    }
+    const ws = wavesurferRef.current;
+    if (!ws) return;
+    const next = !ws.getMuted();
+    ws.setMuted(next);
+    setMuted(next);
   }, []);
 
-  const seekBackward = useCallback(() => {
-    if (wavesurferRef.current) {
-      wavesurferRef.current.skip(-5);
+  const handleDownload = useCallback(async () => {
+    if (!onDownload || downloading) return;
+    setDownloading(true);
+    try {
+      await onDownload();
+    } finally {
+      setDownloading(false);
     }
-  }, []);
+  }, [onDownload, downloading]);
 
-  const seekForward = useCallback(() => {
-    if (wavesurferRef.current) {
-      wavesurferRef.current.skip(5);
-    }
-  }, []);
-
-  const handleDownload = useCallback(() => {
-    if (onDownload) {
-      onDownload();
-    } else if (audioUrl) {
-      const a = document.createElement('a');
-      a.href = audioUrl;
-      a.download = `vozlatam-${jobId ?? 'audio'}.wav`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    }
-  }, [audioUrl, jobId, onDownload]);
-
-  const formatTime = (time: number) => {
-    const mins = Math.floor(time / 60);
-    const secs = Math.floor(time % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
+  // --- Estado: aún sin audio ---
   if (!audioUrl) {
     return (
-      <Card className="w-full">
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between">
-            Reproductor
-            <Badge variant="outline">Sin audio</Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-center py-8 text-muted-foreground">
-            <p>Sintetiza un texto para ver el reproductor aquí.</p>
-          </div>
-        </CardContent>
-      </Card>
+      <div
+        className={cn(
+          'rounded-xl border border-dashed p-8 text-center transition-colors',
+          pending ? 'border-primary/40 bg-primary/[0.04]' : 'bg-muted/30'
+        )}
+        aria-live="polite"
+      >
+        {pending ? (
+          <>
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+            </div>
+            <p className="mt-3 text-sm font-medium">Generando el audio…</p>
+            <p className="mt-1 text-xs text-muted-foreground">La onda aparecerá aquí en un instante.</p>
+            <div className="mx-auto mt-5 flex h-12 max-w-sm items-end justify-center gap-1" aria-hidden>
+              {[0.4, 0.75, 0.55, 1, 0.65, 0.35, 0.85, 0.5].map((h, i) => (
+                <span
+                  key={i}
+                  className="w-1.5 origin-bottom rounded-full bg-primary/40 animate-equalize"
+                  style={{ height: `${h * 100}%`, animationDelay: `${i * 90}ms` }}
+                />
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <AudioLines className="h-5 w-5" aria-hidden />
+            </div>
+            <p className="mt-3 text-sm font-medium">Aquí aparecerá tu audio</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Elige una voz, escribe el texto y pulsa «Sintetizar voz».
+            </p>
+          </>
+        )}
+      </div>
     );
   }
 
+  // --- Estado: audio listo ---
   return (
-    <Card className="w-full">
-      <CardHeader>
-        <CardTitle className="flex items-center justify-between">
-          Reproductor
-          <Badge variant="default">WAV 24kHz mono</Badge>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Waveform */}
-        <div
-          ref={containerRef}
-          className="rounded-lg bg-muted/50 overflow-hidden"
-          role="img"
-          aria-label="Forma de onda del audio sintetizado"
-        />
-
-        {/* Error state */}
-        {error && (
-          <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3" role="alert">
-            {error}
-          </div>
-        )}
-
-        {/* Controls */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          {/* Transport controls */}
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={seekBackward}
-              disabled={!waveformReady}
-              aria-label="Retroceder 5 segundos"
-            >
-              <SkipBack className="h-4 w-4" />
-            </Button>
-            <Button
-              variant={isPlaying ? 'secondary' : 'default'}
-              size="lg"
-              onClick={togglePlay}
-              disabled={!waveformReady}
-              aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
-              className="min-w-[56px]"
-            >
-              {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={seekForward}
-              disabled={!waveformReady}
-              aria-label="Adelantar 5 segundos"
-            >
-              <SkipForward className="h-4 w-4" />
-            </Button>
-          </div>
-
-          {/* Time display */}
-          <div className="flex items-center gap-2 text-sm font-mono text-muted-foreground">
-            <span>{formatTime(currentTime)}</span>
-            <span>/</span>
-            <span>{formatTime(duration)}</span>
-          </div>
-
-          {/* Volume & Download */}
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={toggleMute}
-              aria-label={wavesurferRef.current?.getMuted() ? 'Activar sonido' : 'Silenciar'}
-            >
-              {wavesurferRef.current?.getMuted() ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handleDownload}
-              aria-label="Descargar WAV"
-            >
-              <Download className="h-4 w-4" />
-            </Button>
-          </div>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-2 text-sm font-medium">
+            <span
+              className={cn(
+                'flex h-2 w-2 rounded-full',
+                isPlaying ? 'bg-primary' : 'bg-muted-foreground/40'
+              )}
+              aria-hidden
+            />
+            {isPlaying ? 'Reproduciendo' : 'Listo para escuchar'}
+          </span>
         </div>
-      </CardContent>
-    </Card>
+        <Badge variant="soft">WAV · 24 kHz · mono</Badge>
+      </div>
+
+      <div
+        ref={containerRef}
+        role="img"
+        aria-label="Forma de onda del audio sintetizado"
+        className="overflow-hidden rounded-xl border bg-muted/30 px-3 py-2"
+      />
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/[0.07] p-3 text-sm text-destructive"
+        >
+          {error}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => wavesurferRef.current?.skip(-5)}
+            disabled={!waveformReady}
+            aria-label="Retroceder 5 segundos"
+          >
+            <RotateCcw className="h-4 w-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="default"
+            size="icon"
+            onClick={togglePlay}
+            disabled={!waveformReady}
+            aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
+            aria-pressed={isPlaying}
+            className="h-11 w-11 rounded-full"
+          >
+            {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 translate-x-[1px]" />}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => wavesurferRef.current?.skip(5)}
+            disabled={!waveformReady}
+            aria-label="Adelantar 5 segundos"
+          >
+            <RotateCw className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="tabular flex items-center gap-1 text-sm text-muted-foreground">
+          <span className="text-foreground">{formatTime(currentTime)}</span>
+          <span aria-hidden>/</span>
+          <span>{formatTime(duration)}</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={toggleMute}
+            disabled={!waveformReady}
+            aria-label={muted ? 'Activar el sonido' : 'Silenciar'}
+            aria-pressed={muted}
+          >
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          </Button>
+          <Button
+            type="button"
+            variant="soft"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="gap-2"
+            aria-label="Descargar el audio en WAV"
+          >
+            {downloading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            <span className="hidden sm:inline">Descargar</span>
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

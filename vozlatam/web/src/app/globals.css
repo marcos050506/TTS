@@ -2,26 +2,189 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * VozLatam · Estudio de voz — tokens de diseño
+ * Dirección visual: "estudio cálido". Tinta cálida sobre papel/negro tibio,
+ * ámbar (ember) como único acento firma. Dark y light comparten la misma
+ * lógica: superficies en capas, hairlines suaves y mucho aire.
+ */
 
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+    --radius: 0.95rem;
+    --shadow-color: 28 24% 18%;
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+    /* --- Light: papel cálido --- */
+    --background: 40 38% 98%;
+    --foreground: 28 24% 12%;
+
+    --surface: 40 44% 99.4%;
+    --surface-foreground: 28 24% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 28 24% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 28 24% 12%;
+
+    --muted: 36 24% 93%;
+    --muted-foreground: 30 12% 40%;
+
+    --accent: 34 46% 90%;
+    --accent-foreground: 28 30% 14%;
+
+    --secondary: 36 27% 92%;
+    --secondary-foreground: 28 24% 16%;
+
+    --border: 34 22% 85%;
+    --input: 34 22% 83%;
+    --ring: 26 82% 38%;
+
+    /* Ámbar profundo: legible como texto y suficiente para texto blanco */
+    --primary: 26 82% 34%;
+    --primary-foreground: 40 44% 98%;
+
+    --destructive: 4 74% 41%;
+    --destructive-foreground: 40 44% 98%;
+
+    --success: 154 58% 26%;
+    --success-foreground: 40 44% 98%;
+
+    --warning: 30 95% 31%;
+    --warning-foreground: 40 44% 98%;
+  }
+
+  .dark {
+    --shadow-color: 25 45% 2%;
+
+    /* --- Dark: cuarto de grabación --- */
+    --background: 26 15% 7%;
+    --foreground: 36 28% 93%;
+
+    --surface: 26 15% 9.5%;
+    --surface-foreground: 36 28% 93%;
+
+    --card: 26 14% 10.5%;
+    --card-foreground: 36 28% 93%;
+    --popover: 26 17% 11%;
+    --popover-foreground: 36 28% 93%;
+
+    --muted: 26 12% 16%;
+    --muted-foreground: 34 12% 66%;
+
+    --accent: 30 22% 19%;
+    --accent-foreground: 36 30% 92%;
+
+    --secondary: 26 12% 17%;
+    --secondary-foreground: 36 26% 90%;
+
+    --border: 28 12% 19%;
+    --input: 28 12% 23%;
+    --ring: 34 90% 60%;
+
+    --primary: 33 90% 60%;
+    --primary-foreground: 28 55% 7%;
+
+    --destructive: 4 70% 58%;
+    --destructive-foreground: 28 55% 7%;
+
+    --success: 152 46% 50%;
+    --success-foreground: 28 55% 7%;
+
+    --warning: 36 86% 56%;
+    --warning-foreground: 28 55% 7%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    min-height: 100dvh;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.28);
+    color: hsl(var(--foreground));
+  }
+
+  /* Foco visible y consistente (WCAG 2.1 AA) */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Barra de desplazamiento discreta y cálida */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.5);
+    background-clip: content-box;
+  }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+
+  /* Grano fílmico muy sutil: sólo en capas fijas, pointer-events-none */
+  .bg-grain {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* Aurora cálida de fondo: luz de estudio en la parte superior */
+  .bg-aurora {
+    background-image:
+      radial-gradient(58rem 40rem at 10% -12%, hsl(var(--primary) / 0.18), transparent 62%),
+      radial-gradient(48rem 38rem at 92% 2%, hsl(var(--primary) / 0.1), transparent 60%),
+      radial-gradient(44rem 30rem at 50% 118%, hsl(var(--primary) / 0.07), transparent 60%);
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Superficie de panel: hairline + highlight interior (doble bisel sutil) */
+  .panel {
+    @apply rounded-2xl border bg-card shadow-panel;
+    position: relative;
+  }
+}
+
+/* Respeta la preferencia de menos movimiento */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -1,5 +1,6 @@
 *.pyc
 __pycache__/
+.pytest_cache/
 .DS_Store
 DTset/
 DTset_organizado*/
@@ -7,6 +8,7 @@ test_*.txt
 debug_*.txt
 *.json
 !manifests/*.json
+!vozlatam/web/*.json
 extraido.txt
 
 # Web MVP (vozlatam/)
