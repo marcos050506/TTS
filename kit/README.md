@@ -9,16 +9,19 @@ GPU ni se entrena: aquí se prepara el kit y se audita el código oficial.
 
 ## Contenido
 
-| Archivo | Qué hace |
+| Archivo / Carpeta | Qué hace |
 |---|---|
-| `build_dataset.py` | `data/manifests/{train,dev}.csv` + `data/raw/DTset_organizado/` → audio 24 kHz mono PCM16 → features (campplus + speech_tokenizer_v3) → parquet + `data.list` + `refs.csv`; `--reuse-audio`, `--min-frames 25` (0,25 s), política `strip_angle` |
-| `conf/cosyvoice3_lora.yaml` | config derivada de `examples/libritts/cosyvoice3/conf/cosyvoice3.yaml` (cambios marcados `[VozLatam]`) |
-| `train_lora.py` | fork de `cosyvoice/bin/train.py` con LoRA (peft) sobre `Qwen2Model`; checkpoints solo adaptadores; export `merge_and_unload()` con nombres originales; `--resume_lora` real (optimizador/scheduler/epoch); selección checkpoint por epoch; GradScaler API nueva |
-| `eval_protocol.py` | eval pre-registrada (`EVAL_PROTOCOL.md` rev.4): `prepare` (154 dev/139 eval targets), `synthesize`, `score` (SIM ECAPA/CAMPPlus, WER Whisper, DNSMOS, UTMOS=null), `floor` (WER real), `compare` (bootstrap + sign-flip exacto 1/2⁶ → GO/NO-GO/INCONCLUSO); `--selftest` llama al compare real |
-| `make_serve_dir.py` | crea un directorio de serving para un `llm.pt` concreto (enlaza el resto de pesos) sin copiar ~3 GB |
-| `test_build_dataset.py` | pruebas stdlib (sin torch) de `make_utt_id`, `clean_text`, `dedupe_rows`, `read_manifest`, `write_refs`, `write_kaldi` |
-| `notebooks/01_entrenamiento_lora.ipynb` | setup → datos → S1 (smoke, 10 pasos) → entrenamiento → export |
-| `notebooks/02_baseline_fase0.ipynb` | baseline zero-shot CV3 + WER floor + MDE + registro de Fase 0 |
+| `build_dataset.py` | Convierte `data/manifests/{train,dev,eval}.csv` + `data/raw/DTset_organizado/` → audio 24 kHz mono PCM16 → features (campplus + speech_tokenizer_v3) → parquet + `data.list` + `refs.csv`. Flags: `--reuse-audio` (idempotente), `--min-frames 25` (0,25 s), política `strip_angle` (quita `<>`). 17 tests stdlib. |
+| `conf/cosyvoice3_lora.yaml` | Config derivada del repo oficial: `min_length: 25`, `max_frames: 1200`, `accum_grad: 4`, `max_epoch: 30`, `lr: 1e-5`. Cambios marcados `[VozLatam]`. |
+| `train_lora.py` | Fork de `cosyvoice/bin/train.py` con **solo LoRA**: inyecta `peft` sobre `model.llm.model.model` (**Qwen2Model**, no `Qwen2ForCausalLM`). Congela el resto. Checkpoints por epoch **solo pesos LoRA** (~MB). Export `merge_and_unload()` → `llm.pt` fusionado con nombres originales (cargable `strict=True` sin `peft`). `--resume_lora` real (restaura optimizador/scheduler/epoch). Selección checkpoint por epoch (no mtime). GradScaler API nueva. |
+| `eval_protocol.py` | Eval pre-registrada (`EVAL_PROTOCOL.md` rev.4): `prepare` (154 dev / 139 eval targets, dedupe audio), `synthesize`, `score` (SIM ECAPA/CAMPPlus, WER Whisper, DNSMOS, UTMOS=null), `floor` (WER real), `compare` (bootstrap + sign-flip exacto 1/2⁶ → GO/NO-GO/INCONCLUSO). `--selftest` llama al `compare` real. |
+| `make_serve_dir.py` | Crea dir de serving para un `llm.pt` concreto: enlaza el resto de pesos (flow/hift/campplus/tokenizer) sin copiar ~3 GB. Rehace symlinks rotos. |
+| `test_build_dataset.py` | 17 tests stdlib (sin torch): `make_utt_id`, `clean_text`, `dedupe_rows`, `read_manifest`, `write_refs`, `write_kaldi`. |
+| `requirements-kit.txt` | Deps extra: `peft>=0.13.0` (exacta a definir tras S1), `faster-whisper`, `speechbrain`, `speechmos`, `tensorboard`, etc. |
+| `notebooks/01_entrenamiento_lora.ipynb` | **Pipeline completo en Colab/Kaggle**: setup → clona CosyVoice (074ca6d) + Matcha-TTS → descarga pesos `Fun-CosyVoice3-0.5B-2512` → `build_dataset --precompute` → **S1** (10 pasos, 40 batches × accum 4) → valida loss, % params entrenables, export fusionado → escucha 3 textos (tildes/ñ/dígitos/montos) + inspección TN → entrenamiento 30 epochs → persistencia compatible Kaggle (`WORK/runs`) y Drive → celda de reanudación (`--resume_lora`). |
+| `notebooks/02_baseline_fase0.ipynb` | Baseline zero-shot CV3 (54 refs) + WER floor + MDE + compare vs LoRA. Llena `BASELINE_ZEROSHOT.md`. |
+
+
 
 ## Orden de ejecución
 
