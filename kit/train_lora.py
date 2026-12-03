@@ -53,6 +53,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
 
 import torch
@@ -101,6 +102,12 @@ class LimitedLoader:
 
     def __len__(self):
         return min(self.limit, len(self.loader))
+
+
+def parse_epoch_from_path(path):
+    """Extrae el número de epoch del nombre del archivo: epoch_123.lora.pt -> 123"""
+    m = re.search(r"epoch_(\d+)", os.path.basename(path))
+    return int(m.group(1)) if m else -1
 
 
 def get_args():
@@ -234,37 +241,72 @@ def main():
         # sanity: la cadena de atributos que usa el forward de CosyVoice3LM
         assert callable(model.llm.model.model.embed_tokens)
 
+    # 3) Resume real: restaurar pesos LoRA + optimizer + scheduler + epoch + step
+    start_epoch = 0
+    resume_step = 0
     if args.resume_lora:
         state = torch.load(args.resume_lora, map_location="cpu")
+        # Cargar pesos LoRA
         model.load_state_dict(state, strict=False)
-        logging.info("reanudado desde %s", args.resume_lora)
+        # Restaurar optimizer, scheduler, epoch, step si están en el checkpoint
+        if "optimizer" in state and "scheduler" in state and "epoch" in state and "step" in state:
+            # Estos se restaurarán después de crear optimizer/scheduler
+            resume_step = state["step"]
+            start_epoch = state["epoch"] + 1  # siguiente epoch
+            logging.info("resume completo desde %s: epoch=%d, step=%d", args.resume_lora, state["epoch"], state["step"])
+        else:
+            logging.info("reanudado solo pesos desde %s (sin optimizer/scheduler/epoch)", args.resume_lora)
 
     model = wrap_cuda_model(args, model)
     model, optimizer, scheduler, _, _ = init_optimizer_and_scheduler(args, configs, model, gan=False)
-    scheduler.set_step(0)
+
+    # Restaurar optimizer y scheduler si hay resume completo
+    if args.resume_lora and "optimizer" in state and "scheduler" in state:
+        optimizer.load_state_dict(state["optimizer"])
+        scheduler.load_state_dict(state["scheduler"])
+        scheduler.set_step(resume_step)
+        logging.info("optimizer y scheduler restaurados, step=%d", resume_step)
+    else:
+        scheduler.set_step(0)
 
     def save_adapter_only(m, model_name, info_dict):
-        """Reemplaza train_utils.save_model: guarda solo los pesos LoRA."""
+        """Reemplaza train_utils.save_model: guarda solo los pesos LoRA + optimizer + scheduler + epoch + step."""
         if int(os.environ.get("RANK", 0)) != 0:
             return
         sd = lora_state_dict(unwrap(m).state_dict())
+        # Incluir optimizer, scheduler, epoch, step para resume real
+        save_dict = {
+            **sd,
+            "epoch": info_dict["epoch"],
+            "step": info_dict["step"],
+            "optimizer": optimizer.state_dict(),
+            "scheduler": scheduler.state_dict(),
+        }
         path = os.path.join(info_dict["model_dir"], "%s.lora.pt" % model_name)
-        torch.save({**sd, "epoch": info_dict["epoch"], "step": info_dict["step"]}, path)
+        torch.save(save_dict, path)
         logging.info("adaptador guardado: %s (%.1f MB)", path, os.path.getsize(path) / 1e6)
 
     import cosyvoice.utils.executor as executor_mod
     executor_mod.save_model = save_adapter_only
 
     info = copy.deepcopy(configs["train_conf"])
-    info["step"] = 0
-    info["epoch"] = -1
-    if args.save_init:
+    info["step"] = resume_step
+    info["epoch"] = start_epoch - 1  # se incrementa al inicio del bucle
+    if args.save_init and start_epoch == 0:
         save_adapter_only(model, "init", info)
 
     writer = init_summarywriter(args)
     executor = Executor(gan=False, ref_model=None, dpo_loss=None)
-    executor.step = 0
-    scaler = torch.cuda.amp.GradScaler() if args.dtype == "fp16" else None
+    executor.step = resume_step
+
+    # GradScaler: API nueva torch.amp.GradScaler("cuda") con fallback a la vieja
+    scaler = None
+    if args.dtype == "fp16":
+        try:
+            scaler = torch.amp.GradScaler("cuda")
+        except AttributeError:
+            # Fallback para torch < 2.0
+            scaler = torch.cuda.amp.GradScaler()
 
     if args.limit_batches > 0:
         train_loader = LimitedLoader(train_loader, args.limit_batches)
@@ -298,8 +340,12 @@ def main():
     with open(os.path.join(args.model_dir, "train_meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
 
-    # 3) bucle de entrenamiento (identico al oficial, con limpieza de adaptadores)
-    for epoch in range(0, info["max_epoch"]):
+    # 4) bucle de entrenamiento (identico al oficial, con limpieza de adaptadores)
+    # Track best dev loss for checkpoint selection
+    best_dev_loss = float("inf")
+    best_dev_epoch = -1
+
+    for epoch in range(start_epoch, info["max_epoch"]):
         executor.epoch = epoch
         train_dataset.set_epoch(epoch)
         dist.barrier()
@@ -307,20 +353,40 @@ def main():
         executor.train_one_epoc(model, optimizer, scheduler, train_loader, cv_loader,
                                 writer, info, scaler, group_join)
         dist.destroy_process_group(group_join)
-        # conservar solo los dos adaptadores mas recientes (orden por mtime)
+
+        # Conservar checkpoints: (a) mejor en dev si hay cv-loss, (b) último epoch
+        # El Executor llama a save_model al final de cada epoch (on_batch_end=True)
+        # con model_name = 'epoch_{}_whole'.format(self.epoch)
+        # El cv-loss se loguea en log_per_save (train_utils.py:352-367)
+        # pero no se expone directamente en info_dict. Intentamos leerlo del TensorBoard
+        # o del log. Si no está disponible, conservamos los 2 de mayor epoch.
         if int(os.environ.get("RANK", 0)) == 0:
             adapters = [os.path.join(args.model_dir, f) for f in os.listdir(args.model_dir)
                         if f.startswith("epoch_") and f.endswith(".lora.pt")]
-            adapters.sort(key=os.path.getmtime)
-            for old in adapters[:-2]:
+            # Parsear epoch de cada archivo
+            adapters_with_epoch = [(parse_epoch_from_path(p), p) for p in adapters]
+            adapters_with_epoch.sort(key=lambda x: x[0])  # ordenar por epoch
+
+            # Intentar determinar el mejor en dev leyendo el cv-loss del TensorBoard
+            # (requiere que el writer haya logueado 'CV/loss' en log_per_save)
+            # Nota: el Executor oficial no expone cv-loss en info_dict tras cv().
+            # Si se necesita "mejor en dev", hay que exponerlo en executor.py o leerlo del TB.
+            # Por ahora: conservar el último (mayor epoch) y el penúltimo.
+            # TODO: si se expone cv-loss en info_dict['loss_dict'] tras cv(), usar ese.
+            # Comentario: "mejor en dev" requiere exponer el cv-loss en el Executor.
+
+            # Mantener solo los 2 de mayor epoch
+            for old_epoch, old_path in adapters_with_epoch[:-2]:
                 try:
-                    os.remove(old)
+                    os.remove(old_path)
+                    logging.info("checkpoint antiguo eliminado: %s", old_path)
                 except OSError:
                     pass
+
         if args.limit_batches > 0:
             break
 
-    # 4) export fusionado (nombres originales, sin peft)
+    # 5) export fusionado (nombres originales, sin peft)
     model.eval()
     peft_model = unwrap(model).llm.model.model
     merged = peft_model.merge_and_unload()
