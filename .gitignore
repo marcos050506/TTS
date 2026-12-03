@@ -8,6 +8,21 @@ debug_*.txt
 *.json
 !manifests/*.json
 extraido.txt
+
+# Web MVP (vozlatam/)
+vozlatam/web/node_modules/
+vozlatam/web/.next/
+vozlatam/web/out/
+vozlatam/web/.turbo/
+vozlatam/backend/.venv/
+vozlatam/backend/deps/
+vozlatam/backend/.pytest_cache/
+vozlatam/backend/__pycache__/
+vozlatam/backend/data/refs/
+vozlatam/backend/audio_out/
+vozlatam/backend/*.sqlite
+vozlatam/**/.env
+!vozlatam/**/.env.example
 ACTUALIZAR_REPOSITORIO.txt
 
 INFORME_DATASET.docx
